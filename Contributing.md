@@ -2,9 +2,6 @@
 
 Thank you for your interest in contributing to The Karyakram Manager! We welcome contributions from the community and appreciate your help in making this project better.
 
-## Code of Conduct
-
-Please note that this project is released with a [Contributor Code of Conduct](CODE_OF_CONDUCT.md). By participating in this project, you agree to abide by its terms.
 
 ## How to Contribute
 
