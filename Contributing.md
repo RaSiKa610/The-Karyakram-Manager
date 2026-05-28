@@ -153,18 +153,5 @@ npm run test
 - Keep documentation up-to-date with code changes
 - Use clear language and provide examples when helpful
 
-## Questions?
-
-Feel free to:
-- Open an issue for questions
-- Join our community discussions
-- Reach out to the maintainers
-
-## Recognition
-
-Contributors will be recognized in:
-- The project's README
-- Release notes
-- GitHub's contributor list
 
 Thank you for contributing to The Karyakram Manager! 🎉
