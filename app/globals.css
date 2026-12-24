@@ -1,4 +1,9 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700;800&family=Cormorant+Garamond:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap');
+@import '@fontsource/cinzel/latin-400.css';
+@import '@fontsource/cinzel/latin-600.css';
+@import '@fontsource/cinzel/latin-700.css';
+@import '@fontsource/cormorant-garamond/latin-400.css';
+@import '@fontsource/cormorant-garamond/latin-600.css';
+@import '@fontsource/cormorant-garamond/latin-700.css';
 
 :root {
   /* ROYAL LIGHT MODE (Ivory, Gold, Crimson) */
@@ -174,4 +179,13 @@ h1, h2, h3, .brandText {
     transform: translateY(110vh) rotate(var(--rot-end)) translateX(150px);
     opacity: 0;
   }
+}
+
+@media(max-width: 900px) {
+  .booking-grid { grid-template-columns: minmax(0, 1fr) !important; gap: 2rem !important; }
+  .booking-grid h1 {font-size: clamp(1.8rem, 7vw, 3rem) !important;}
+  .booking-grid > div > div[style*="grid"] {grid-template-columns:minmax(0,1fr) !important;}
+  .booking-grid .glass-card {padding: 1.25rem !important;}
+  main {overflow-wrap:anywhere;}
+  .user-name-hide-mobile {display:none;}
 }

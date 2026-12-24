@@ -1,16 +1,17 @@
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 
-export const dynamic = "force-dynamic";
+export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const userId = (session.user as any).id;
+    if (session.user.role !== 'STAFF') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const userId = session.user.id;
     const { assignmentId, status } = await req.json();
 
     if (!assignmentId || !status) {
@@ -21,29 +22,15 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid response status' }, { status: 400 });
     }
 
-    // Verify assignment belongs to this user and is still PENDING
-    const assignment = await prisma.staffAssignment.findUnique({
-      where: { id: assignmentId }
+    if (typeof assignmentId !== 'string')
+      return NextResponse.json({ error: 'Invalid assignment' }, { status: 400 });
+    const updated = await prisma.staffAssignment.updateMany({
+      where: { id: assignmentId, staffId: userId, status: 'PENDING' },
+      data: { status, respondedAt: new Date() },
     });
-
-    if (!assignment || assignment.staffId !== userId) {
-      return NextResponse.json({ error: 'Assignment not found' }, { status: 404 });
-    }
-
-    // Rules: Once accepted, cannot deny event.
-    if (assignment.status === 'ACCEPTED') {
-      return NextResponse.json({ error: 'Royal Commitment: This event has already been accepted and cannot be declined.' }, { status: 400 });
-    }
-
-    const updated = await prisma.staffAssignment.update({
-      where: { id: assignmentId },
-      data: {
-        status,
-        respondedAt: new Date()
-      }
-    });
-
-    return NextResponse.json({ message: `Royal Response: ${status}`, assignment: updated });
+    if (!updated.count)
+      return NextResponse.json({ error: 'Invitation unavailable or already answered' }, { status: 409 });
+    return NextResponse.json({ status });
   } catch (error) {
     return NextResponse.json({ error: 'Response failed' }, { status: 500 });
   }
@@ -54,18 +41,19 @@ export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const userId = (session.user as any).id;
+    if (session.user.role !== 'STAFF') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    const userId = session.user.id;
 
     const invitations = await prisma.staffAssignment.findMany({
       where: {
         staffId: userId,
-        status: 'PENDING'
+        status: 'PENDING',
       },
       include: {
         event: {
-          select: { name: true, date: true, venueName: true }
-        }
-      }
+          select: { name: true, date: true, venueName: true, startTime: true, timeZone: true },
+        },
+      },
     });
 
     return NextResponse.json({ invitations });

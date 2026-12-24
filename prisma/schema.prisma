@@ -72,6 +72,7 @@ model Event {
   longitude        Float?
 
   date             DateTime @map("event_date")
+  timeZone         String   @default("UTC") @map("time_zone")
   startTime        DateTime @map("event_start_time")
   endTime          DateTime @map("event_end_time")
   totalCapacity    Int      @map("total_capacity")

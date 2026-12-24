@@ -1,8 +1,9 @@
+import { canManage } from '@/lib/access';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 
 export async function POST(req: Request) {
   try {
@@ -23,10 +24,19 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing broadcast content' }, { status: 400 });
     }
 
+    if (typeof eventId !== 'string' || !(await canManage(session.user, eventId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (
+      !['INFO', 'URGENT', 'EMERGENCY'].includes(type) ||
+      typeof message !== 'string' ||
+      !message.trim() ||
+      message.length > 2000
+    )
+      return NextResponse.json({ error: 'Invalid broadcast' }, { status: 400 });
     // Fetch event name to prepend
     const event = await prisma.event.findUnique({
       where: { id: eventId },
-      select: { name: true }
+      select: { name: true },
     });
 
     const personalizedMessage = `[${event?.name || 'Karyakram'}] ${message}`;
@@ -36,7 +46,7 @@ export async function POST(req: Request) {
         eventId,
         type,
         message: personalizedMessage,
-      }
+      },
     });
 
     return NextResponse.json({ message: 'Royal Dispatch Broadcasted', broadcast });
@@ -54,26 +64,22 @@ export async function GET(req: Request) {
 
   try {
     const session = await getServerSession(authOptions);
-    if (!session && eventId !== 'GLOBAL') {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    // Check if user is registered for this event (unless check is for global alerts)
-    if (session && eventId !== 'GLOBAL') {
-      const isRegistered = await prisma.registration.findFirst({
+    if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+    if (!(await canManage(session.user, eventId))) {
+      const member = await prisma.event.findFirst({
         where: {
-          eventId,
-          userId: (session.user as any).id
-        }
+          id: eventId,
+          OR: [
+            { registrations: { some: { userId: session.user.id, status: 'APPROVED' } } },
+            ...(session.user.role === 'STAFF'
+              ? [{ staffAssignments: { some: { staffId: session.user.id, status: 'ACCEPTED' } } }]
+              : []),
+          ],
+        },
+        select: { id: true },
       });
-      
-      // If not registered and not an admin/host, block the alert
-      const role = (session.user as any).role;
-      if (!isRegistered && role !== 'ADMIN' && role !== 'HOST') {
-        return NextResponse.json({ broadcast: null });
-      }
+      if (!member) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
-
     const latestBroadcast = await prisma.broadcast.findFirst({
       where: { eventId },
       orderBy: { createdAt: 'desc' },

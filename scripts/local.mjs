@@ -1,0 +1,119 @@
+// Dedicated loopback-only demo. Never read or migrate the caller's DATABASE_URL.
+import { randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { once } from 'node:events';
+import { setTimeout as delay } from 'node:timers/promises';
+import EmbeddedPostgres from 'embedded-postgres';
+
+const test = process.argv.includes('--test');
+const port = test ? 3188 : 3187;
+const pgPort = test ? 55489 : 55488;
+const dir = resolve('.local', test ? 'test' : 'demo');
+const data = resolve(dir, 'data');
+mkdirSync(dir, { recursive: true, mode: 0o700 });
+const keys = resolve(dir, 'credentials.json');
+const secret = () => randomBytes(24).toString('hex');
+if (!existsSync(keys))
+  writeFileSync(keys, JSON.stringify({ db: secret(), auth: secret(), password: secret().slice(0, 16) }), {
+    mode: 0o600,
+    flag: 'wx',
+  });
+const { db, auth, password } = JSON.parse(readFileSync(keys, 'utf8'));
+const origin = 'http://127.0.0.1:' + port;
+Object.assign(process.env, {
+  DATABASE_URL: 'postgresql://localdemo:' + db + '@127.0.0.1:' + pgPort + '/postgres',
+  NEXTAUTH_URL: origin,
+  NEXTAUTH_SECRET: auth,
+  NEXT_TELEMETRY_DISABLED: '1',
+});
+const run = (args, env = process.env) => execFileSync(process.execPath, args, { stdio: 'inherit', env });
+const platform = process.platform === 'win32' ? 'windows' : process.platform;
+const binaries = await import('@embedded-postgres/' + platform + '-' + process.arch);
+const pg = new EmbeddedPostgres({
+  databaseDir: data,
+  user: 'localdemo',
+  password: db,
+  authMethod: 'scram-sha-256',
+  initdbFlags: ['--no-locale', '-E', 'UTF8'],
+  onLog: () => {},
+});
+if (!existsSync(resolve(data, 'PG_VERSION'))) await pg.initialise();
+
+const postgres = spawn(binaries.postgres, ['-D', data, '-p', String(pgPort), '-h', '127.0.0.1'], {
+  windowsHide: true,
+  stdio: ['ignore', 'ignore', 'pipe'],
+  env: { ...process.env, LC_MESSAGES: 'C' },
+});
+let web;
+const closed = (child) => child && (child.exitCode !== null || child.signalCode !== null);
+let stopping = false;
+function stop() {
+  if (stopping) return;
+  stopping = true;
+  if (web && !closed(web)) web.kill();
+  if (
+    !closed(postgres) &&
+    existsSync(resolve(data, 'postmaster.pid')) &&
+    readFileSync(resolve(data, 'postmaster.pid'), 'utf8').split(/\r?\n/)[0] === String(postgres.pid)
+  ) {
+    execFileSync(binaries.pg_ctl, ['-D', data, '-m', 'fast', '-w', 'stop'], { windowsHide: true });
+  }
+}
+process.once('SIGINT', stop);
+process.once('SIGTERM', stop);
+try {
+  await new Promise((ok, fail) => {
+    const timer = setTimeout(() => fail(Error('PostgreSQL startup timed out.')), 60000);
+    postgres.once('error', fail);
+    postgres.once('exit', () => {
+      clearTimeout(timer);
+      fail(Error('Local database stopped. Check for an existing instance.'));
+    });
+    postgres.stderr.on('data', (buf) => {
+      if (buf.toString().includes('ready to accept connections')) {
+        clearTimeout(timer);
+        ok();
+      } else if (/FATAL|PANIC/.test(buf.toString())) console.error(buf.toString());
+    });
+  });
+  run(['node_modules/prisma/build/index.js', 'db', 'push', '--skip-generate']);
+  run(['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'prisma/seed.ts'], {
+    ...process.env,
+    LOCAL_DEMO_PASSWORD: password,
+  });
+  const mode = test || process.argv.includes('--production') ? ['start'] : ['dev', '--webpack'];
+  web = spawn(
+    process.execPath,
+    ['node_modules/next/dist/bin/next', ...mode, '-H', '127.0.0.1', '-p', String(port)],
+    { stdio: 'inherit', windowsHide: true },
+  );
+  if (test) {
+    let ready = false;
+    for (let i = 0; i < 90 && !closed(web); i++) {
+      await delay(500);
+      if (
+        await fetch(origin + '/api/auth/csrf')
+          .then((r) => r.ok)
+          .catch(() => false)
+      ) {
+        ready = true;
+        break;
+      }
+    }
+    if (!ready || closed(web)) throw Error('Run npm run build before npm run test:local.');
+    run(['--test', 'tests/flows.test.mjs'], { ...process.env, LOCAL_DEMO_PASSWORD: password });
+  } else {
+    console.log(
+      'Open ' +
+        origin +
+        ' and sign in as admin@example.test, staff@example.test, host@example.test or attendee@example.test',
+    );
+    console.log('Local demo password (keep private): ' + password);
+    const [code] = await once(web, 'exit');
+    process.exitCode = code ?? 0;
+  }
+} finally {
+  stop();
+}

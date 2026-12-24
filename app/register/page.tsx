@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { returnPath } from '@/lib/returnPath';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { signIn } from 'next-auth/react';
@@ -8,7 +9,11 @@ import styles from '../login/auth.module.css';
 
 export default function RegisterPage() {
   const [form, setForm] = useState({
-    firstName: '', lastName: '', email: '', phone: '', password: '', role: 'ATTENDEE'
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    password: '',
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +32,7 @@ export default function RegisterPage() {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(form)
+        body: JSON.stringify(form),
       });
 
       if (!res.ok) {
@@ -42,11 +47,11 @@ export default function RegisterPage() {
         password: form.password,
       });
 
-      if (!loginRes?.error) {
-        router.push('/events');
+      if (loginRes?.ok && !loginRes.error) {
+        router.push(returnPath());
         router.refresh();
       } else {
-        router.push('/login');
+        router.push('/login?callbackUrl=' + encodeURIComponent(returnPath()));
       }
     } catch (err: any) {
       setError(err.message);
@@ -70,36 +75,65 @@ export default function RegisterPage() {
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
             <div className={styles.field}>
               <label>First Name</label>
-              <input name="firstName" value={form.firstName} onChange={handleChange} placeholder="Rahul" className={styles.input} required />
+              <input
+                name="firstName"
+                value={form.firstName}
+                onChange={handleChange}
+                placeholder="Rahul"
+                className={styles.input}
+                required
+              />
             </div>
             <div className={styles.field}>
               <label>Last Name</label>
-              <input name="lastName" value={form.lastName} onChange={handleChange} placeholder="Sharma" className={styles.input} required />
+              <input
+                name="lastName"
+                value={form.lastName}
+                onChange={handleChange}
+                placeholder="Sharma"
+                className={styles.input}
+                required
+              />
             </div>
           </div>
 
           <div className={styles.field}>
             <label>Email Address</label>
-            <input name="email" type="email" value={form.email} onChange={handleChange} placeholder="you@example.com" className={styles.input} required />
+            <input
+              name="email"
+              type="email"
+              value={form.email}
+              onChange={handleChange}
+              placeholder="you@example.com"
+              className={styles.input}
+              required
+            />
           </div>
 
           <div className={styles.field}>
             <label>Phone Number</label>
-            <input name="phone" type="tel" value={form.phone} onChange={handleChange} placeholder="+91 98765 43210" className={styles.input} />
+            <input
+              name="phone"
+              type="tel"
+              value={form.phone}
+              onChange={handleChange}
+              placeholder="+91 98765 43210"
+              className={styles.input}
+            />
           </div>
 
           <div className={styles.field}>
             <label>Password</label>
-            <input name="password" type="password" value={form.password} onChange={handleChange} placeholder="Min. 8 characters" className={styles.input} required />
-          </div>
-
-          <div className={styles.field}>
-            <label>I am registering as</label>
-            <select name="role" value={form.role} onChange={handleChange} className={styles.input} style={{ cursor: 'pointer' }}>
-              <option value="ATTENDEE">Attendee</option>
-              <option value="STAFF">Staff Member</option>
-              <option value="HOST">Event Host</option>
-            </select>
+            <input
+              minLength={8}
+              name="password"
+              type="password"
+              value={form.password}
+              onChange={handleChange}
+              placeholder="Min. 8 characters"
+              className={styles.input}
+              required
+            />
           </div>
 
           <button type="submit" className={`btn btn-primary ${styles.submitBtn}`} disabled={loading}>
@@ -109,7 +143,9 @@ export default function RegisterPage() {
 
         <p className={styles.registerLink}>
           Already have an account?{' '}
-          <Link href="/login" className={styles.link}>Sign in</Link>
+          <Link href="/login" className={styles.link}>
+            Sign in
+          </Link>
         </p>
       </div>
     </div>

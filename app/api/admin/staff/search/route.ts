@@ -1,8 +1,8 @@
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 
 export async function GET(req: Request) {
   try {
@@ -17,22 +17,23 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const query = searchParams.get('q') || '';
 
+    if (query.trim().length < 2) return NextResponse.json({ staffMembers: [] });
     const staffMembers = await prisma.user.findMany({
       where: {
         role: 'STAFF',
         OR: [
-          { firstName: { contains: query } },
-          { lastName: { contains: query } },
-          { email: { contains: query } }
-        ]
+          { firstName: { contains: query, mode: 'insensitive' } },
+          { lastName: { contains: query, mode: 'insensitive' } },
+          { email: { contains: query, mode: 'insensitive' } },
+        ],
       },
       select: {
         id: true,
         firstName: true,
         lastName: true,
-        email: true
+        email: true,
       },
-      take: 10
+      take: 10,
     });
 
     return NextResponse.json({ staffMembers });

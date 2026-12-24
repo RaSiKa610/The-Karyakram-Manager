@@ -48,8 +48,9 @@ We actively welcome pull requests! Here's how to get started:
 
 4. **Run tests and linting**
    ```bash
-   npm run test
    npm run lint
+   npm run build
+   npm run test:local
    ```
 
 5. **Commit and push your changes**

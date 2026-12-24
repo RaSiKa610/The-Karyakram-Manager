@@ -96,3 +96,9 @@
     display: none;
   }
 }
+
+@media(max-width: 1000px) {
+  .navbar {padding:1rem;}
+  .links {overflow-x:auto; white-space:nowrap; gap:1rem; padding:.25rem;}
+  .brand {display:none;}
+}

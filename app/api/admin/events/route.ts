@@ -1,71 +1,69 @@
-export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth';
+import { z } from 'zod';
+import { authOptions } from '@/lib/auth';
+import { isOrganizer } from '@/lib/access';
+import { prisma } from '@/lib/prisma';
+import { venueInstant } from '@/lib/time';
+
+const text = z.string().trim().min(1).max(300);
+const capacity = z.number().int().positive().max(2147483647);
+const eventInput = z.object({
+  name: text,
+  category: text,
+  venueName: text,
+  venueAddress: text,
+  latitude: z.number().min(-90).max(90).nullish(),
+  longitude: z.number().min(-180).max(180).nullish(),
+  date: text,
+  startTime: text,
+  endTime: text,
+  timeZone: text.default('UTC'),
+  totalCapacity: capacity,
+  zones: z
+    .array(z.object({ name: text, capacity, type: text }))
+    .min(1)
+    .max(500),
+});
 
 export async function POST(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
-    const creatorId = (session?.user as any)?.id;
-    if (!creatorId) {
-      return NextResponse.json({ error: 'User ID missing from session' }, { status: 400 });
-    }
-
-    const body = await req.json();
-    const { name, category, venueName, venueAddress, date, startTime, endTime, totalCapacity, latitude, longitude, zones } = body;
-
-    // Basic validation
-    if (!name || !category || !venueName || !venueAddress || !date || !startTime || !endTime || !totalCapacity) {
-      return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
-    }
-
-    // Convert string times to actual Date objects for Prisma
-    // Assuming date is YYYY-MM-DD and time is HH:MM
-    // Convert string times to actual Date objects for Prisma
-    // Removing 'Z' to allow local-naive construction, matching host's intended time.
-    const startDateTime = new Date(`${date}T${startTime}:00`);
-    const endDateTime = new Date(`${date}T${endTime}:00`);
-    const eventDate = new Date(`${date}T00:00:00`);
-
-    const newEvent = await prisma.event.create({
-      data: {
-        name,
-        category,
-        venueName,
-        venueAddress,
-        latitude,
-        longitude,
-        date: eventDate,
-        startTime: startDateTime,
-        endTime: endDateTime,
-        totalCapacity,
-        creatorId,
-        status: 'UPCOMING',
-        zones: {
-          create: zones.map((z: any) => ({
-            name: z.name,
-            capacity: z.capacity,
-            type: z.type,
-          }))
-        }
-      }
-    });
-
-    return NextResponse.json({ message: 'Event created', event: newEvent }, { status: 201 });
-
-  } catch (error: any) {
-    console.error('Error creating event:', error);
-    return NextResponse.json({ error: 'Failed to create event' }, { status: 500 });
+  const session = await getServerSession(authOptions);
+  if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
+  if (!isOrganizer(session.user))
+    return NextResponse.json({ error: 'Organizer access required' }, { status: 403 });
+  const parsed = eventInput.safeParse(await req.json().catch(() => null));
+  if (!parsed.success)
+    return NextResponse.json(
+      { error: 'Check event fields and include at least one zone with positive capacity.' },
+      { status: 400 },
+    );
+  const { date, startTime, endTime, zones, ...data } = parsed.data;
+  const start = venueInstant(date + 'T' + startTime, data.timeZone);
+  const end = venueInstant(date + 'T' + endTime, data.timeZone);
+  if (!start || !end || end <= start || end.getTime() <= Date.now()) {
+    return NextResponse.json(
+      { error: 'Enter a valid time zone and a future end time after the start.' },
+      { status: 400 },
+    );
   }
+  if (
+    zones.reduce((n, z) => n + z.capacity, 0) !== data.totalCapacity ||
+    new Set(zones.map((z) => z.name.toLowerCase())).size !== zones.length
+  ) {
+    return NextResponse.json(
+      { error: 'Zone names must be unique and their capacities must add up to the event capacity.' },
+      { status: 400 },
+    );
+  }
+  const event = await prisma.event.create({
+    data: {
+      ...data,
+      creatorId: session.user.id,
+      date: new Date(date + 'T00:00:00Z'),
+      startTime: start,
+      endTime: end,
+      zones: { create: zones },
+    },
+  });
+  return NextResponse.json({ event }, { status: 201 });
 }

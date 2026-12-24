@@ -2,15 +2,17 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { useSession } from 'next-auth/react';
 import Link from 'next/link';
 
 export default function StaffCheckInPortal() {
+  const { data: session } = useSession();
   const { id } = useParams();
   const [zones, setZones] = useState<any[]>([]);
   const [selectedZone, setSelectedZone] = useState('');
   const [ticketCode, setTicketCode] = useState('');
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error', text: string } | null>(null);
+  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   useEffect(() => {
     const fetchZones = async () => {
@@ -38,8 +40,8 @@ export default function StaffCheckInPortal() {
         body: JSON.stringify({
           ticketCode: ticketCode.trim(),
           zoneId: selectedZone,
-          eventId: id
-        })
+          eventId: id,
+        }),
       });
 
       const data = await res.json();
@@ -47,7 +49,10 @@ export default function StaffCheckInPortal() {
       if (!res.ok) throw new Error(data.error || 'Check-in failed');
 
       setStatus({ type: 'success', text: `Access Granted: Welcome, ${data.attendee}!` });
-      setTicketCode(''); // Clear for next scan
+      setTicketCode('');
+      setZones((prev) =>
+        prev.map((z) => (z.id === selectedZone ? { ...z, currentOccupancy: data.currentOccupancy } : z)),
+      );
     } catch (err: any) {
       setStatus({ type: 'error', text: err.message });
     } finally {
@@ -58,25 +63,43 @@ export default function StaffCheckInPortal() {
   return (
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
-        <Link href={`/events/${id}/map`} style={{ color: 'var(--text-secondary)', textDecoration: 'none', fontSize: '0.9rem', marginBottom: '0.5rem', display: 'block' }}>← Back to Live Map</Link>
+        <Link
+          href={session?.user.role === 'STAFF' ? `/staff/events/${id}` : `/events/${id}/map`}
+          style={{
+            color: 'var(--text-secondary)',
+            textDecoration: 'none',
+            fontSize: '0.9rem',
+            marginBottom: '0.5rem',
+            display: 'block',
+          }}
+        >
+          ← Back to event
+        </Link>
         <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Staff Ingress Portal</h1>
         <p style={{ color: 'var(--text-secondary)' }}>Secure entry point for royal karyakram admission.</p>
       </header>
 
       <div className="glass-card" style={{ padding: '2.5rem' }}>
         <form onSubmit={handleCheckIn} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Checkpoint Location (Zone)</label>
-            <select 
-              value={selectedZone} 
+            <select
+              value={selectedZone}
               onChange={(e) => setSelectedZone(e.target.value)}
               className="royal-input"
-              style={{ padding: '0.8rem', borderRadius: '12px', background: 'var(--bg-top)', border: '1px solid var(--glass-border)', color: 'var(--text-primary)' }}
+              style={{
+                padding: '0.8rem',
+                borderRadius: '12px',
+                background: 'var(--bg-top)',
+                border: '1px solid var(--glass-border)',
+                color: 'var(--text-primary)',
+              }}
             >
               <option value="">Select a zone...</option>
-              {zones.map(z => (
-                <option key={z.id} value={z.id}>{z.name} (Cap: {z.capacity - z.currentOccupancy} left)</option>
+              {zones.map((z) => (
+                <option key={z.id} value={z.id}>
+                  {z.name} (Cap: {z.capacity - z.currentOccupancy} left)
+                </option>
               ))}
             </select>
           </div>
@@ -84,21 +107,40 @@ export default function StaffCheckInPortal() {
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Scan Ticket / Enter Code</label>
             <div style={{ position: 'relative' }}>
-              <input 
-                type="text" 
+              <input
+                type="text"
                 value={ticketCode}
                 onChange={(e) => setTicketCode(e.target.value)}
                 placeholder="TKT-XXXX-XXXX"
                 autoFocus
-                style={{ width: '100%', padding: '1.2rem', borderRadius: '12px', background: 'var(--bg-top)', border: '2px solid var(--clover-green)', color: 'var(--text-primary)', fontSize: '1.2rem', outline: 'none' }}
+                style={{
+                  width: '100%',
+                  padding: '1.2rem',
+                  borderRadius: '12px',
+                  background: 'var(--bg-top)',
+                  border: '2px solid var(--clover-green)',
+                  color: 'var(--text-primary)',
+                  fontSize: '1.2rem',
+                  outline: 'none',
+                }}
               />
-              <span style={{ position: 'absolute', right: '15px', top: '50%', transform: 'translateY(-50%)', fontSize: '1.5rem' }}>📸</span>
+              <span
+                style={{
+                  position: 'absolute',
+                  right: '15px',
+                  top: '50%',
+                  transform: 'translateY(-50%)',
+                  fontSize: '1.5rem',
+                }}
+              >
+                📸
+              </span>
             </div>
           </div>
 
-          <button 
-            type="submit" 
-            disabled={loading || !ticketCode} 
+          <button
+            type="submit"
+            disabled={loading || !ticketCode.trim() || !selectedZone}
             className="btn btn-primary"
             style={{ padding: '1.2rem', fontSize: '1.1rem' }}
           >
@@ -107,23 +149,35 @@ export default function StaffCheckInPortal() {
         </form>
 
         {status && (
-          <div style={{ 
-            marginTop: '2rem', 
-            padding: '1.5rem', 
-            borderRadius: '12px', 
-            textAlign: 'center',
-            background: status.type === 'success' ? 'rgba(94, 181, 87, 0.15)' : 'rgba(192, 85, 106, 0.15)',
-            border: `1px solid ${status.type === 'success' ? 'rgba(94, 181, 87, 0.4)' : 'rgba(192, 85, 106, 0.4)'}`
-          }}>
-            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>{status.type === 'success' ? '🏛️' : '⚠️'}</div>
-            <p style={{ fontWeight: 600, color: status.type === 'success' ? 'var(--clover-light)' : '#f8a0b3', margin: 0 }}>{status.text}</p>
+          <div
+            style={{
+              marginTop: '2rem',
+              padding: '1.5rem',
+              borderRadius: '12px',
+              textAlign: 'center',
+              background: status.type === 'success' ? 'rgba(94, 181, 87, 0.15)' : 'rgba(192, 85, 106, 0.15)',
+              border: `1px solid ${status.type === 'success' ? 'rgba(94, 181, 87, 0.4)' : 'rgba(192, 85, 106, 0.4)'}`,
+            }}
+          >
+            <div style={{ fontSize: '2rem', marginBottom: '0.5rem' }}>
+              {status.type === 'success' ? '🏛️' : '⚠️'}
+            </div>
+            <p
+              style={{
+                fontWeight: 600,
+                color: status.type === 'success' ? 'var(--clover-light)' : '#f8a0b3',
+                margin: 0,
+              }}
+            >
+              {status.text}
+            </p>
           </div>
         )}
       </div>
 
       <div style={{ marginTop: '2rem', textAlign: 'center' }}>
         <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          Tip: You can manually type the "TKT-..." code from the attendee's digital wallet.
+          Enter the TKT code shown on the attendee’s digital ticket.
         </p>
       </div>
     </div>

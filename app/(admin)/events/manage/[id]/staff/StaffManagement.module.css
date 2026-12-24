@@ -130,6 +130,8 @@
 
 .modal {
   width: 90%;
+  max-height: 90vh;
+  overflow: auto;
   max-width: 500px;
   padding: 2.5rem;
 }

@@ -1,85 +1,68 @@
-# 👑 The Karyakram Manager
+# The Karyakram Manager
 
-[![Live Demo](https://img.shields.io/badge/Live_Demo-Access_Platform-purple.svg?style=for-the-badge)](https://karyakram-manager-96844255033.us-central1.run.app)
-[![Next.js](https://img.shields.io/badge/Next.js-14.x-black.svg?style=for-the-badge&logo=next.js)](https://nextjs.org/)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-blue.svg?style=for-the-badge&logo=postgresql)](https://www.postgresql.org/)
-[![Google Cloud Run](https://img.shields.io/badge/Google_Cloud_Run-Deployed-4285F4.svg?style=for-the-badge&logo=google-cloud)](https://cloud.google.com/run)
+Coordinate a multi-zone event with an organizer, staff and attendees. The local demo includes a campus festival, a sample ticket and four accounts. It runs on your own machine with Next.js 16, React 19, NextAuth, Prisma and PostgreSQL. No cloud account, paid service, API key or Docker daemon is needed.
 
-**The Karyakram Manager** is a premium, full-scale event coordination platform designed for elegant, real-time command over complex events. Built with an "Imperial Night" theme, it empowers Administrators, Event Staff, and Attendees to interact frictionlessly through specialized dashboards.
+## Run locally
 
-## ✨ Key Features
+Install Node.js 24 LTS with npm. Use a regular user account. Open a terminal in the extracted folder containing package.json and run the following commands. On Windows you can also double-click Start-Local.cmd.
 
-### 👑 Admin / Host Command Center
-*   **Total Event Control**: Provision events, zones, capacity limitations, and schedules.
-*   **Live Personnel Map**: View the real-time geographical distribution of your staff across event venues.
-*   **Royal Dispatch System**: Broadcast "Standard", "Urgent", or "Emergency" push notifications directly to attendee or staff inboxes.
-*   **Staff Orchestration**: Assign duties securely. Staff can securely view and accept/decline tasks in their isolated duty portal.
-
-### 💂 Staff Portal
-*   **Secure Invitations**: Receive encrypted role invitations.
-*   **Duty Logging**: Track assigned check-ins, VIP area monitoring, and security shifts.
-*   **Rapid Check-In Scanners**: Perform QR authentication for attendees entering designated zones.
-
-### 🎫 Attendee Experience
-*   **Seamless Registration**: Dynamic ticket issuance complete with cryptographic QR codes.
-*   **Personal Itinerary**: Direct access to booked event schedules and location mapping.
-*   **Live Broadcast Inbox**: Centralized hub for absorbing dispatch alerts issued by the Host.
-
----
-
-## 🛠️ Technology Architecture
-
-*   **Framework**: [Next.js 14](https://nextjs.org/) (App Router format for server-side generation)
-*   **Database**: PostgreSQL
-*   **ORM / Data Layer**: [Prisma](https://www.prisma.io/) 
-*   **Authentication**: NextAuth.js (Session & Role-based Access Control)
-*   **Styling**: Pure Modular CSS with a "Violet & Mustard Yellow" theme architecture.
-*   **Infrastructure**: Fully containerized via Docker and deployed serverlessly utilizing Google Cloud Run.
-
----
-
-## 💻 Local Development
-
-### 1. Prerequisites
-Ensure you have Node.js (v20+ recommended) and a PostgreSQL instance running locally.
-
-### 2. Environment Variables
-Create a `.env` file at the root:
-```env
-DATABASE_URL="postgresql://user:password@localhost:5432/karyakram_db"
-NEXTAUTH_SECRET="your-secure-secret"
-NEXTAUTH_URL="http://localhost:3000"
-NEXT_PUBLIC_GOOGLE_MAPS_API_KEY="your-google-maps-api-key"
+```sh
+npm ci
+npm run db:generate
+npm run local
 ```
 
-### 3. Installation & Run
-```bash
-# Install dependencies
-npm install
+The first install downloads the packages, Prisma engines and a PostgreSQL binary for your OS. The launcher starts its own database, applies the schema and creates the demo accounts if there are no users. Wait for Next.js to be ready, then open [the local app](http://127.0.0.1:3187). The terminal prints a randomly generated **local demo password** shared by the four sample accounts. Keep it private.
 
-# Initialize Prisma & migrate database schema
-npx prisma generate
-npx prisma db push
+| Account | What to try |
+| --- | --- |
+| admin@example.test | Open Portal and manage the sample event. |
+| host@example.test | Create an event and manage just the events you own. |
+| staff@example.test | Accept an invitation in Alerts, then open My Duties after a shift is assigned. |
+| attendee@example.test | Open My Tickets for the sample pass, or reserve another event. |
 
-# Start the development server
-npm run dev
+Use separate browser profiles for different accounts. Stop the server with Ctrl+C. Restart with `npm run local`. The demo persists in `.local/demo`, including its generated credentials. Do not share or commit that directory. Ports 3187 and 55488 must be free. The launcher always targets its own loopback database, even if you have an existing DATABASE_URL.
+
+## Walk through an event
+
+1. As admin, open the Campus Tech Fest management page and invite the staff account. As staff, accept the invitation in Alerts.
+2. Return to the admin roster and refresh it. Add a duty for the main hall. Use the event date and a shift inside 10 AM to 5:30 PM in Asia/Kolkata.
+3. As attendee, open the seeded ticket and copy its TKT code. As staff, open My Duties, the event console and Check in guests. Enter the ticket code. The assigned zone should record one admission. Repeat the same code to see a duplicate rejected.
+4. Check the counts in the organizer portal. Send an announcement from the zone screen and check the attendee and staff inboxes.
+
+## Permissions and limitations
+
+Public signup creates an attendee. Admins manage all events. Hosts manage their own. Staff can read their own invitations and duties. Accepting an invitation opens the event console. Assigning a duty gives the staff member check-in access to that zone for the event, including before the shift. Access is scoped by assigned zone, not by task description or shift time. Existing real accounts need a trusted administrator to provision elevated roles.
+
+Reservations are free, with one active booking per user per event. QR passes use random ticket identifiers. Check-in accepts typed codes or input from a keyboard-style scanner. There is no built-in camera scanner. Counts represent admissions and do not track exits. The zone view refreshes every five seconds and the in-app notification listener checks every fifteen seconds.
+
+Type the venue address directly. Use an IANA time zone such as Asia/Kolkata when the venue differs from your device. Event start and end times must be on the same local day. The location selector and old cloud migration job have been removed.
+
+## Verify the project
+
+```sh
+npm run lint
+npm run typecheck
+npm run build
+npm run test:local
 ```
 
----
+The integration suite starts a production server and a separate local PostgreSQL cluster on ports 3188 and 55489. It writes fixtures under `.local/test`. It checks sign-up restrictions, host ownership, staff access, booking concurrency, duplicate check-ins, announcements and closed events. To try a built demo, run `npm run local -- --production` after building.
 
-## 🚀 Cloud Deployment
+## Existing PostgreSQL databases
 
-This platform uses an **Atomic Deployment** strategy targeting Google Cloud Run.
+The local demo requires no .env file. For a separate development database, configure the variables in .env.example and use `npm run dev` with a unique NEXTAUTH_SECRET. Review schema changes on a backup before applying them. Event.timeZone is new and defaults to UTC for older rows. Verify the intended venue time zone and stored instants before using old schedules. Inspect old role grants, previously seeded accounts and reservation counters before importing real data. The local launcher does not migrate existing external databases.
 
-```bash
-# Push directly from source to Cloud Run
-gcloud run deploy karyakram-manager \
-  --source . \
-  --platform managed \
-  --region us-central1 \
-  --allow-unauthenticated
+## Working with the source
+
+This phase is based on 2a66759. A ZIP contains a complete snapshot. Extract into a new directory. Copying over the old project can leave obsolete files such as cloudbuild-migrate.yaml behind. If using the incremental Git bundle, import it from a clean clone containing 2a66759 with the following commands (adjust the path to the bundle as needed).
+
+```sh
+git bundle verify ../Karyakram-Phase-1.bundle
+git fetch ../Karyakram-Phase-1.bundle refs/heads/phase-1:refs/heads/phase-1
+git switch phase-1
 ```
- *Note: Ensure your `DATABASE_URL` is pointing to your connected Cloud SQL PostgreSQL instance in your target Google Cloud Project.*
 
----
-*Created by Rasika.*
+The import creates a local branch without pushing or deploying anything.
+
+Created by Rasika.

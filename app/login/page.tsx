@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { returnPath } from '@/lib/returnPath';
 import Link from 'next/link';
 import { signIn } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -18,7 +19,7 @@ export default function LoginPage() {
     e.preventDefault();
     setLoading(true);
     setError('');
-    
+
     try {
       const res = await signIn('credentials', {
         redirect: false,
@@ -26,10 +27,10 @@ export default function LoginPage() {
         password,
       });
 
-      if (res?.error) {
+      if (!res?.ok || res.error) {
         setError('Invalid email or password.');
       } else {
-        router.push('/events');
+        router.push(returnPath());
         router.refresh();
       }
     } catch (err) {
@@ -58,8 +59,8 @@ export default function LoginPage() {
               id="email"
               type="email"
               value={email}
-              onChange={e => setEmail(e.target.value)}
-              placeholder="admin@karyakram.com"
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
               required
               className={styles.input}
             />
@@ -71,44 +72,28 @@ export default function LoginPage() {
               id="password"
               type="password"
               value={password}
-              onChange={e => setPassword(e.target.value)}
+              onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
               required
               className={styles.input}
             />
           </div>
 
-          <div className={styles.forgotRow}>
-            <Link href="/forgot-password" className={styles.link}>
-              Forgot password?
-            </Link>
-          </div>
-
-          <button
-            type="submit"
-            className={`btn btn-primary ${styles.submitBtn}`}
-            disabled={loading}
-          >
+          <button type="submit" className={`btn btn-primary ${styles.submitBtn}`} disabled={loading}>
             {loading ? 'Signing in...' : 'Sign In'}
           </button>
         </form>
 
-        {/* Demo credentials */}
-        <div className={styles.demoBox}>
-          <p className={styles.demoTitle}>🔑 Demo Credentials</p>
-          <div className={styles.demoGrid}>
-            <span className={styles.roleTag} style={{background:'rgba(249,199,79,0.2)', color:'var(--dawn-gold)'}}>Admin</span>
-            <span className={styles.demoCred}>admin@karyakram.com / password123</span>
-            <span className={styles.roleTag} style={{background:'rgba(61,139,55,0.2)', color:'var(--clover-light)'}}>Staff</span>
-            <span className={styles.demoCred}>staff@karyakram.com / password123</span>
-            <span className={styles.roleTag} style={{background:'rgba(192,85,106,0.2)', color:'var(--dawn-rose)'}}>Attendee</span>
-            <span className={styles.demoCred}>attendee@karyakram.com / password123</span>
-          </div>
-        </div>
-
         <p className={styles.registerLink}>
           New here?{' '}
-          <Link href="/register" className={styles.link}>
+          <Link
+            href="/register"
+            onClick={(e) => {
+              e.preventDefault();
+              router.push('/register?callbackUrl=' + encodeURIComponent(returnPath()));
+            }}
+            className={styles.link}
+          >
             Create an account
           </Link>
         </p>

@@ -44,3 +44,5 @@ dev.db-journal
 
 # scratch
 /scratch
+
+.local/

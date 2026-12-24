@@ -1,37 +1,29 @@
+import type { LiveEvent } from '@/types/live';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import { gateScope } from '@/lib/access';
+import { prisma } from '@/lib/prisma';
 
-export const dynamic = "force-dynamic";
-
-export async function GET(req: Request, { params }: { params: { id: string } }) {
-  try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const event = await prisma.event.findUnique({
-      where: { id: params.id },
-      select: {
-        id: true,
-        name: true,
-      }
-    });
-
-    if (!event) {
-      return NextResponse.json({ error: 'Event not found' }, { status: 404 });
-    }
-
-    const zones = await prisma.eventZone.findMany({
-      where: { eventId: params.id },
-    });
-
-    return NextResponse.json({ event, zones });
-  } catch (error) {
-    console.error('Error fetching live stats:', error);
-    return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
-  }
+export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await getServerSession(authOptions);
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const { id } = await params;
+  const scope = await gateScope(session.user, id);
+  if (!scope) return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  const result = await prisma.event.findUnique({
+    where: { id },
+    select: {
+      id: true,
+      name: true,
+      totalCapacity: true,
+      currentAttendance: true,
+      timeZone: true,
+      zones: { where: scope, orderBy: { name: 'asc' } },
+      _count: { select: { checkIns: true } },
+    },
+  });
+  if (!result) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
+  const { zones, _count, ...event } = result;
+  return NextResponse.json({ event: { ...event, checkedIn: _count.checkIns }, zones } satisfies LiveEvent);
 }

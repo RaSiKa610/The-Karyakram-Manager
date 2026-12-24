@@ -1,20 +1,28 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
 import styles from './Navbar.module.css';
 
+function listenTheme(callback: () => void) {
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  media.addEventListener('change', callback);
+  return () => media.removeEventListener('change', callback);
+}
+
 export default function Navbar() {
   const { data: session } = useSession();
-  const [isDark, setIsDark] = useState(false);
+  const systemDark = useSyncExternalStore(
+    listenTheme,
+    () => window.matchMedia('(prefers-color-scheme: dark)').matches,
+    () => false,
+  );
+  const [override, setIsDark] = useState<boolean>();
+  const isDark = override ?? systemDark;
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
-    // Check system preference
-    const mq = window.matchMedia('(prefers-color-scheme: dark)');
-    setIsDark(mq.matches);
-
     const handleScroll = () => setScrolled(window.scrollY > 20);
     window.addEventListener('scroll', handleScroll);
     return () => window.removeEventListener('scroll', handleScroll);
@@ -63,33 +71,68 @@ export default function Navbar() {
 
         {/* Nav Links */}
         <div className={styles.links}>
-          <Link href="/events" className={styles.link}>Events</Link>
+          <Link href="/events" className={styles.link}>
+            Events
+          </Link>
 
           {session ? (
             <div style={{ display: 'flex', alignItems: 'center', gap: '1.25rem' }}>
-              <Link href="/tickets" className={styles.link}>My Tickets</Link>
-              <Link href="/alerts" className={styles.link}>Alerts</Link>
+              <Link href="/tickets" className={styles.link}>
+                My Tickets
+              </Link>
+              <Link href="/alerts" className={styles.link}>
+                Alerts
+              </Link>
               {(session.user as any)?.role === 'STAFF' && (
-                <Link href="/staff/duties" className={styles.link}>My Duties</Link>
+                <Link href="/staff/duties" className={styles.link}>
+                  My Duties
+                </Link>
               )}
-              {(session.user as any)?.role === 'ADMIN' || (session.user as any)?.role === 'HOST' || (session.user as any)?.role === 'STAFF' ? (
-                <Link href="/dashboard" className={styles.link} style={{ color: 'var(--btn-primary-bg)', fontWeight: 600 }}>
+              {(session.user as any)?.role === 'ADMIN' || (session.user as any)?.role === 'HOST' ? (
+                <Link
+                  href="/dashboard"
+                  className={styles.link}
+                  style={{ color: 'var(--btn-primary-bg)', fontWeight: 600 }}
+                >
                   Portal
                 </Link>
               ) : null}
-              <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }} title={session.user?.email || ''}>
-                <div style={{ width: '35px', height: '35px', borderRadius: '50%', background: 'var(--btn-primary-bg)', color: 'white', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 'bold' }}>
+              <div
+                style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer' }}
+                title={session.user?.email || ''}
+              >
+                <div
+                  style={{
+                    width: '35px',
+                    height: '35px',
+                    borderRadius: '50%',
+                    background: 'var(--btn-primary-bg)',
+                    color: 'white',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    fontWeight: 'bold',
+                  }}
+                >
                   {session.user?.name?.charAt(0) || 'U'}
                 </div>
-                <span style={{ fontWeight: 600, fontSize: '0.9rem' }} className="user-name-hide-mobile">{session.user?.name?.split(' ')[0]}</span>
+                <span style={{ fontWeight: 600, fontSize: '0.9rem' }} className="user-name-hide-mobile">
+                  {session.user?.name?.split(' ')[0]}
+                </span>
               </div>
-              <button onClick={() => signOut()} className={`btn btn-outline ${styles.cta}`} style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}>
+              <button
+                onClick={() => signOut()}
+                className={`btn btn-outline ${styles.cta}`}
+                style={{ padding: '0.4rem 1rem', fontSize: '0.85rem' }}
+              >
                 Logout
               </button>
             </div>
           ) : (
             <>
-              <Link href="/login" className={styles.link}>Login</Link>
+              <Link href="/login" className={styles.link}>
+                Login
+              </Link>
               <Link href="/register" className={`btn btn-primary ${styles.cta}`}>
                 Get Tickets
               </Link>

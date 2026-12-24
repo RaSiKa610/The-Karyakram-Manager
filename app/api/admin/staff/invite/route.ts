@@ -1,8 +1,9 @@
+import { canManage } from '@/lib/access';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth/next';
+import { authOptions } from '@/lib/auth';
+import { prisma } from '@/lib/prisma';
 
 export async function POST(req: Request) {
   try {
@@ -20,9 +21,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Missing required data' }, { status: 400 });
     }
 
+    if (typeof eventId !== 'string' || !(await canManage(session.user, eventId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (typeof staffId !== 'string')
+      return NextResponse.json({ error: 'Invalid staff member' }, { status: 400 });
     // Verify user is a staff member
     const targetUser = await prisma.user.findUnique({
-      where: { id: staffId }
+      where: { id: staffId },
+      select: { role: true },
     });
 
     if (targetUser?.role !== 'STAFF') {
@@ -34,8 +40,8 @@ export async function POST(req: Request) {
       data: {
         staffId,
         eventId,
-        status: 'PENDING'
-      }
+        status: 'PENDING',
+      },
     });
 
     return NextResponse.json({ message: 'Request dispatched', assignment });
@@ -57,13 +63,16 @@ export async function GET(req: Request) {
 
     if (!eventId) return NextResponse.json({ error: 'Event ID required' }, { status: 400 });
 
+    if (typeof eventId !== 'string' || !(await canManage(session.user, eventId)))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const assignments = await prisma.staffAssignment.findMany({
       where: { eventId },
       include: {
+        duties: { include: { zone: { select: { name: true } } }, orderBy: { startTime: 'asc' } },
         staff: {
-          select: { firstName: true, lastName: true, email: true, id: true }
-        }
-      }
+          select: { firstName: true, lastName: true, email: true, id: true },
+        },
+      },
     });
 
     return NextResponse.json({ assignments });

@@ -1,77 +1,65 @@
-export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from "next-auth/next";
-import { authOptions } from "@/lib/auth";
-import { prisma } from "@/lib/prisma";
+import { getServerSession } from 'next-auth';
+import { z } from 'zod';
+import { authOptions } from '@/lib/auth';
+import { gateScope } from '@/lib/access';
+import { prisma } from '@/lib/prisma';
+
+const code = z.string().trim().min(1).max(512);
+const admission = z.object({ ticketCode: code, zoneId: code, eventId: code });
 
 export async function POST(req: Request) {
-  try {
-    const session = await getServerSession(authOptions);
-
-    if (!session) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
-    const { ticketCode, zoneId, eventId } = await req.json();
-
-    if (!ticketCode || !zoneId || !eventId) {
-      return NextResponse.json({ error: 'Missing scanning data' }, { status: 400 });
-    }
-
-    // 1. Find the registration
-    const registration = await prisma.registration.findFirst({
+  const session = await getServerSession(authOptions);
+  if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const parsed = admission.safeParse(await req.json().catch(() => null));
+  if (!parsed.success)
+    return NextResponse.json({ error: 'Select a zone and enter a ticket code.' }, { status: 400 });
+  const { ticketCode, zoneId, eventId } = parsed.data;
+  const scope = await gateScope(session.user, eventId);
+  if (!scope || (scope.id && !scope.id.in.includes(zoneId)))
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+  return prisma.$transaction(async (tx) => {
+    // Lock the pass even when two different gates scan it simultaneously.
+    await tx.$queryRaw`SELECT registration_id FROM "Registration" WHERE event_id = ${eventId} AND qr_code_url = ${ticketCode} FOR UPDATE`;
+    const registration = await tx.registration.findFirst({
       where: {
+        eventId,
         qrCodeUrl: ticketCode,
-        eventId: eventId,
+        status: 'APPROVED',
+        event: { status: { in: ['UPCOMING', 'ONGOING'] }, endTime: { gt: new Date() } },
       },
-      include: {
-        user: true,
-      }
+      select: {
+        id: true,
+        userId: true,
+        user: { select: { firstName: true } },
+        checkIns: { take: 1, select: { id: true } },
+      },
     });
-
-    if (!registration) {
-      return NextResponse.json({ error: 'Invalid or Fraudulent Pass' }, { status: 404 });
-    }
-
-    // 2. Process check-in in a transaction
-    const checkIn = await prisma.$transaction(async (tx: any) => {
-      // Create check-in log
-      const log = await tx.checkIn.create({
-        data: {
-          registrationId: registration.id,
-          eventId: eventId,
-          userId: registration.userId,
-          zoneId: zoneId,
-          method: 'QR_SCAN',
-        }
-      });
-
-      // Increment zone occupancy
-      await tx.eventZone.update({
-        where: { id: zoneId },
-        data: {
-          currentOccupancy: {
-            increment: 1,
-          }
-        }
-      });
-
-      return log;
+    if (!registration) return NextResponse.json({ error: 'Invalid or expired pass' }, { status: 404 });
+    if (registration.checkIns.length)
+      return NextResponse.json({ error: 'Already checked in' }, { status: 409 });
+    const zone = await tx.eventZone.updateMany({
+      where: { id: zoneId, eventId, currentOccupancy: { lt: tx.eventZone.fields.capacity } },
+      data: { currentOccupancy: { increment: 1 } },
     });
-
-    return NextResponse.json({ 
-      message: `Welcome, ${registration.user.firstName}!`, 
+    if (!zone.count) return NextResponse.json({ error: 'Zone is full or unavailable' }, { status: 409 });
+    const log = await tx.checkIn.create({
+      data: {
+        registrationId: registration.id,
+        userId: registration.userId,
+        eventId,
+        zoneId,
+        method: 'MANUAL',
+      },
+    });
+    const { currentOccupancy } = await tx.eventZone.findUniqueOrThrow({
+      where: { id: zoneId },
+      select: { currentOccupancy: true },
+    });
+    return NextResponse.json({
       attendee: registration.user.firstName,
-      timestamp: checkIn.timestamp 
+      timestamp: log.timestamp,
+      currentOccupancy,
     });
-
-  } catch (error) {
-    console.error('Check-in error:', error);
-    return NextResponse.json({ error: 'System error during ingress' }, { status: 500 });
-  }
+  });
 }
