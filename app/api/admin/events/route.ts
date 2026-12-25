@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { isOrganizer } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { venueInstant } from '@/lib/time';
+import { CoverError, prepareCover, readCreation } from '@/lib/coverUpload';
 
 const text = z.string().trim().min(1).max(300);
 const capacity = z.number().int().positive().max(2147483647);
@@ -31,39 +32,48 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   if (!isOrganizer(session.user))
     return NextResponse.json({ error: 'Organizer access required' }, { status: 403 });
-  const parsed = eventInput.safeParse(await req.json().catch(() => null));
-  if (!parsed.success)
-    return NextResponse.json(
-      { error: 'Check event fields and include at least one zone with positive capacity.' },
-      { status: 400 },
-    );
-  const { date, startTime, endTime, zones, ...data } = parsed.data;
-  const start = venueInstant(date + 'T' + startTime, data.timeZone);
-  const end = venueInstant(date + 'T' + endTime, data.timeZone);
-  if (!start || !end || end <= start || end.getTime() <= Date.now()) {
-    return NextResponse.json(
-      { error: 'Enter a valid time zone and a future end time after the start.' },
-      { status: 400 },
-    );
+  try {
+    const payload = await readCreation(req);
+    const parsed = eventInput.safeParse(payload.event);
+    if (!parsed.success)
+      return NextResponse.json(
+        { error: 'Check event fields and include at least one zone with positive capacity.' },
+        { status: 400 },
+      );
+    const { date, startTime, endTime, zones, ...data } = parsed.data;
+    const start = venueInstant(date + 'T' + startTime, data.timeZone);
+    const end = venueInstant(date + 'T' + endTime, data.timeZone);
+    if (!start || !end || end <= start || end.getTime() <= Date.now()) {
+      return NextResponse.json(
+        { error: 'Enter a valid time zone and a future end time after the start.' },
+        { status: 400 },
+      );
+    }
+    if (
+      zones.reduce((n, z) => n + z.capacity, 0) !== data.totalCapacity ||
+      new Set(zones.map((z) => z.name.toLowerCase())).size !== zones.length
+    ) {
+      return NextResponse.json(
+        { error: 'Zone names must be unique and their capacities must add up to the event capacity.' },
+        { status: 400 },
+      );
+    }
+    const cover = await prepareCover(payload);
+    const event = await prisma.event.create({
+      data: {
+        ...data,
+        ...cover.data,
+        ...(cover.upload ? { upload: { create: cover.upload } } : {}),
+        creatorId: session.user.id,
+        date: new Date(date + 'T00:00:00Z'),
+        startTime: start,
+        endTime: end,
+        zones: { create: zones },
+      },
+    });
+    return NextResponse.json({ event }, { status: 201 });
+  } catch (error) {
+    if (error instanceof CoverError) return NextResponse.json({ error: error.message }, { status: 400 });
+    throw error;
   }
-  if (
-    zones.reduce((n, z) => n + z.capacity, 0) !== data.totalCapacity ||
-    new Set(zones.map((z) => z.name.toLowerCase())).size !== zones.length
-  ) {
-    return NextResponse.json(
-      { error: 'Zone names must be unique and their capacities must add up to the event capacity.' },
-      { status: 400 },
-    );
-  }
-  const event = await prisma.event.create({
-    data: {
-      ...data,
-      creatorId: session.user.id,
-      date: new Date(date + 'T00:00:00Z'),
-      startTime: start,
-      endTime: end,
-      zones: { create: zones },
-    },
-  });
-  return NextResponse.json({ event }, { status: 201 });
 }

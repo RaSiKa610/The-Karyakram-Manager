@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
+import CoverArt from '@/components/covers/CoverArt'
 import Link from 'next/link';
 import { eventDate, eventTime } from '@/lib/time';
 import QRCode from 'qrcode';
@@ -84,6 +85,9 @@ export default function TicketsPage() {
                 flexWrap: 'wrap',
               }}
             >
+              <div style={{flex:'1 0 100%',height:'clamp(120px,21vw,210px)',position:'relative'}}>
+                <CoverArt event={reg.event} fill/>
+              </div>
               {/* Left Side: Ticket Details */}
               <div
                 style={{

@@ -16,6 +16,12 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     select: {
       id: true,
       name: true,
+      category: true,
+      bannerImageUrl: true,
+      coverX: true,
+      coverY: true,
+      coverZoom: true,
+      coverShade: true,
       totalCapacity: true,
       currentAttendance: true,
       timeZone: true,

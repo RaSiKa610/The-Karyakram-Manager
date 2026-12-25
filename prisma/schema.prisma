@@ -79,6 +79,11 @@ model Event {
   currentAttendance Int     @default(0) @map("current_attendance")
   status           String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
   bannerImageUrl   String?  @map("banner_image_url")
+  coverX           Int      @default(50) @map("cover_x")
+  coverY           Int      @default(50) @map("cover_y")
+  coverZoom        Int      @default(100) @map("cover_zoom")
+  coverShade       Int      @default(0) @map("cover_shade")
+  upload           EventCover?
   
   creatorId        String   @map("created_by")
   creator          User     @relation("CreatedEvents", fields: [creatorId], references: [id])
@@ -94,6 +99,15 @@ model Event {
   checkIns       CheckIn[]
   broadcasts     Broadcast[]
   staffAssignments StaffAssignment[]
+}
+
+// Keep image bytes out of regular event and ticket queries.
+model EventCover {
+  id        String @id
+  eventId   String @unique @map("event_id")
+  event     Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  image     Bytes
+  thumbnail Bytes
 }
 
 model EventZone {

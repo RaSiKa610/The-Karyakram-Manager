@@ -1,6 +1,10 @@
 # The Karyakram Manager
 
-Coordinate a multi-zone event with an organizer, staff and attendees. The local demo includes a campus festival, a sample ticket and four accounts. It runs on your own machine with Next.js 16, React 19, NextAuth, Prisma and PostgreSQL. No cloud account, paid service, API key or Docker daemon is needed.
+Coordinate a multi-zone event with an organizer, staff and attendees. The local demo includes eight event categories, a campus festival, a sample ticket and four accounts. It runs on your own machine with Next.js 16, React 19, NextAuth, Prisma and PostgreSQL. No cloud account, paid service, API key or Docker daemon is needed.
+
+The responsive homepage uses local Playfair Display and Inter fonts, the animated Deepam lamp illustration and a live event calendar. Three upcoming events appear in chronological order in the spotlight. Calendar times use each venue's time zone. For city filtering enter the address as “Pune, India” or another city followed by “, India”. Other addresses use the venue name. Saved events stay in this browser, including between sign-ins. The illustrated ticket and dashboard are examples.
+
+Demo events are created once when you start locally. Existing records and reservations are preserved. After the sample dates pass, create new events as the host or administrator to populate the calendar.
 
 ## Run locally
 
@@ -22,6 +26,14 @@ The first install downloads the packages, Prisma engines and a PostgreSQL binary
 | attendee@example.test | Open My Tickets for the sample pass, or reserve another event. |
 
 Use separate browser profiles for different accounts. Stop the server with Ctrl+C. Restart with `npm run local`. The demo persists in `.local/demo`, including its generated credentials. Do not share or commit that directory. Ports 3187 and 55488 must be free. The launcher always targets its own loopback database, even if you have an existing DATABASE_URL.
+
+## Event covers
+
+When creating an event, keep the category default, choose Kamal or Utsav, or upload a still JPG, PNG or WebP up to 5 MB and 32 megapixels. Preview the cover on desktop and mobile. For an existing event, the owner or an administrator can open **Edit cover**, adjust the framing, zoom and shading, then select **Save cover**. **Restore default** returns to the category artwork when saved.
+
+Covers are public. Only upload images you have permission to share. The app strips metadata and stores an optimized WebP and a thumbnail in PostgreSQL. Replacing a cover or restoring the default deletes the previous upload from the database. Keep your original separately. Back up the database to preserve your uploaded covers.
+
+Deepam respects the device's reduced motion setting and has a play or pause button.
 
 ## Walk through an event
 
@@ -47,20 +59,20 @@ npm run build
 npm run test:local
 ```
 
-The integration suite starts a production server and a separate local PostgreSQL cluster on ports 3188 and 55489. It writes fixtures under `.local/test`. It checks sign-up restrictions, host ownership, staff access, booking concurrency, duplicate check-ins, announcements and closed events. To try a built demo, run `npm run local -- --production` after building.
+The integration suite starts a production server and a separate local PostgreSQL cluster on ports 3188 and 55489. It writes fixtures under `.local/test`. It checks sign-up restrictions, host ownership, staff access, booking concurrency, duplicate check-ins, announcements, cover uploads, cover permissions and closed events. To try a built demo, run `npm run local -- --production` after building.
 
 ## Existing PostgreSQL databases
 
-The local demo requires no .env file. For a separate development database, configure the variables in .env.example and use `npm run dev` with a unique NEXTAUTH_SECRET. Review schema changes on a backup before applying them. Event.timeZone is new and defaults to UTC for older rows. Verify the intended venue time zone and stored instants before using old schedules. Inspect old role grants, previously seeded accounts and reservation counters before importing real data. The local launcher does not migrate existing external databases.
+The local demo requires no .env file. For a separate development database, configure the variables in .env.example and use `npm run dev` with a unique NEXTAUTH_SECRET. Review schema changes on a backup before applying them. The cover editor adds framing fields to Event and a related EventCover table. Event.timeZone is new and defaults to UTC for older rows. Verify the intended venue time zone and stored instants before using old schedules. Inspect old role grants, previously seeded accounts and reservation counters before importing real data. The local launcher does not migrate existing external databases.
 
 ## Working with the source
 
 This phase is based on 2a66759. A ZIP contains a complete snapshot. Extract into a new directory. Copying over the old project can leave obsolete files such as cloudbuild-migrate.yaml behind. If using the incremental Git bundle, import it from a clean clone containing 2a66759 with the following commands (adjust the path to the bundle as needed).
 
 ```sh
-git bundle verify ../Karyakram-Phase-1.bundle
-git fetch ../Karyakram-Phase-1.bundle refs/heads/phase-1:refs/heads/phase-1
-git switch phase-1
+git bundle verify ../Karyakram-Event-Covers.bundle
+git fetch ../Karyakram-Event-Covers.bundle refs/heads/event-covers:refs/heads/event-covers
+git switch event-covers
 ```
 
 The import creates a local branch without pushing or deploying anything.

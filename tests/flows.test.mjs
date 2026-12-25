@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
+import sharp from 'sharp';
 
 const origin = 'http://127.0.0.1:3188';
 const password = process.env.LOCAL_DEMO_PASSWORD;
@@ -46,6 +47,8 @@ async function signIn(role) {
   return {
     id: user.id,
     get: request,
+    cover: (url, body, method = 'PUT') =>
+      request(url, { method, body, headers: { 'X-Karyakram-Cover': '1' } }),
     post: (url, obj = {}) =>
       request(url, {
         method: 'POST',
@@ -97,6 +100,19 @@ test('local event lifecycle', async (t) => {
   };
   const event = await create(host, input);
   const eventId = event.id;
+  await t.test('homepage lists upcoming events and respects organizer roles', async () => {
+    const publicPage = await fetch(origin + '/');
+    assert.equal(publicPage.status, 200);
+    const html = await publicPage.text();
+    assert.ok(html.includes(eventId));
+    assert.match(html, /From the first spark/);
+    assert.match(html, /href="\/login\?callbackUrl=\/events\/new"/);
+    const organizerPage = await (await host.get('/')).text();
+    assert.match(organizerPage, /href="\/events\/new"/);
+    const attendeePage = await (await guest.get('/')).text();
+    assert.doesNotMatch(attendeePage, /href="\/events\/new"/);
+    assert.match(attendeePage, /href="\/tickets"/);
+  });
   const live = events + '/' + eventId + '/live';
   const invite = '/api/admin/staff/invite';
   const duties = '/api/admin/staff/duty';
@@ -107,6 +123,72 @@ test('local event lifecycle', async (t) => {
   const { zones } = await snapshot(host);
   const zoneId = zones[0].id;
   const other = await create(admin, { ...input, totalCapacity: 1, zones: [input.zones[0]] });
+  await t.test(
+    'event themes, creator-only changes, upload validation, thumbnails and replacement',
+    async () => {
+      const route = events + '/' + eventId + '/cover';
+      function form(choice, file, event, coverZoom = 100) {
+        const data = new FormData();
+        data.set(
+          'payload',
+          JSON.stringify({ event, cover: { choice, coverX: 25, coverY: 60, coverZoom, coverShade: 10 } }),
+        );
+        if (file) data.set('file', file, 'my-cover.png');
+        return data;
+      }
+      for (const actor of [staff, guest]) assert.equal((await actor.cover(route, form('kamal'))).status, 403);
+      assert.equal((await host.cover(events + '/' + other.id + '/cover', form('kamal'))).status, 403);
+      assert.equal((await fetch(origin + route, { method: 'PUT' })).status, 401);
+      const setTheme = await host.cover(route, form('kamal'));
+      assert.equal((await setTheme.json()).event.bannerImageUrl, '/covers/kamal.svg');
+      assert.equal((await host.cover(route, form('utsav', null, null, 999))).status, 400);
+      const bad = new Blob(['invalid image'], { type: 'image/png' });
+      assert.equal((await host.cover(route, form('upload', bad))).status, 400);
+      assert.equal(
+        (
+          await host.cover(
+            route,
+            form('upload', new Blob([Buffer.alloc(5 * 1024 * 1024 + 1)], { type: 'image/png' })),
+          )
+        ).status,
+        400,
+      );
+      assert.equal((await snapshot(host)).event.bannerImageUrl, '/covers/kamal.svg');
+      const bytes = await sharp({ create: { width: 840, height: 560, channels: 3, background: '#581c2c' } })
+        .png()
+        .toBuffer();
+      const file = new Blob([bytes], { type: 'image/png' });
+      const created = await host.cover(events, form('upload', file, input), 'POST');
+      assert.equal(created.status, 201);
+      const added = (await created.json()).event;
+      assert.match(added.bannerImageUrl, /^\/api\/covers\//);
+      await db.eventZone.deleteMany({ where: { eventId: added.id } });
+      await db.event.delete({ where: { id: added.id } });
+      assert.equal((await fetch(origin + added.bannerImageUrl)).status, 404);
+      const upload = await host.cover(route, form('upload', file));
+      assert.equal(upload.status, 200);
+      const url = (await upload.json()).event.bannerImageUrl;
+      for (const [suffix, width] of [
+        ['', 840],
+        ['?size=thumb', 480],
+      ]) {
+        const img = await fetch(origin + url + suffix);
+        assert.equal(img.headers.get('Content-Type'), 'image/webp');
+        assert.equal((await sharp(Buffer.from(await img.arrayBuffer())).metadata()).width, width);
+      }
+      const adjusted = (await (await host.cover(route, form('existing', null, null, 145))).json()).event;
+      assert.equal(adjusted.bannerImageUrl, url);
+      assert.equal(adjusted.coverZoom, 145);
+      const second = (await (await host.cover(route, form('upload', file))).json()).event.bannerImageUrl;
+      assert.notEqual(url, second);
+      assert.equal((await fetch(origin + url)).status, 404);
+      assert.equal((await admin.cover(route, form('utsav'))).status, 200);
+      assert.equal((await fetch(origin + second)).status, 404);
+      assert.equal((await snapshot(host)).event.bannerImageUrl, '/covers/utsav.svg');
+      assert.equal((await host.cover(route, form('auto'))).status, 200);
+      assert.equal((await snapshot(host)).event.bannerImageUrl, null);
+    },
+  );
   await t.test('venue time and ownership checks', async () => {
     assert.equal(event.startTime, date + 'T04:30:00.000Z');
     assert.equal((await host.post(events, { ...input, endTime: '09:00' })).status, 400);
@@ -179,6 +261,7 @@ test('local event lifecycle', async (t) => {
   });
   await t.test('closed events do not accept reservations', async () => {
     await db.event.update({ where: { id: eventId }, data: { status: 'CANCELLED' } });
+    assert.ok(!(await (await fetch(origin + '/')).text()).includes(eventId));
     assert.equal((await staff.post(book)).status, 409);
   });
 });

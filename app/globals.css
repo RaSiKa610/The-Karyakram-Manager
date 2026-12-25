@@ -69,6 +69,9 @@ body {
 }
 
 /* Glassmorphism Utilities */
+.app-main {position:relative;z-index:1}
+.app-main:not(:has(> #k-home)) {padding-top:80px}
+
 .glass-card {
   background: var(--glass-bg);
   backdrop-filter: blur(20px);
@@ -188,4 +191,22 @@ h1, h2, h3, .brandText {
   .booking-grid .glass-card {padding: 1.25rem !important;}
   main {overflow-wrap:anywhere;}
   .user-name-hide-mobile {display:none;}
+}
+@media (max-width: 700px) {
+  .event-builder {
+    padding: 1rem !important;
+  }
+  .event-builder div[style*='grid-template-columns'] {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .event-builder div[style*='display: flex'] {
+    flex-wrap: wrap;
+  }
+  .event-builder input,
+  .event-builder select {
+    min-width: 0;
+  }
+  .event-builder .btn {
+    padding: 12px 16px !important;
+  }
 }

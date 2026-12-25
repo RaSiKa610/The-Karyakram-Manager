@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import CoverArt from '@/components/covers/CoverArt'
 import { useSession } from 'next-auth/react';
 import { eventDate, eventTime } from '@/lib/time';
 import Link from 'next/link';
@@ -108,6 +109,7 @@ export default function EventDetailsPage() {
         {/* Left Side: Details */}
         <div>
           <header style={{ marginBottom: '2.5rem' }}>
+            <CoverArt event={event}/>
             <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem' }}>
               <span
                 style={{

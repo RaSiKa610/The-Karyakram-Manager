@@ -1,8 +1,92 @@
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { randomBytes } from 'node:crypto';
+import { formatInTimeZone, fromZonedTime } from 'date-fns-tz';
 
 const prisma = new PrismaClient();
+
+const demoEvents = [
+  [
+    'PERFORMING_ARTS',
+    'Rang • An Evening of Kathak',
+    'Jaipur',
+    'Jawahar Kala Kendra',
+    1,
+    '19:00',
+    '21:00',
+    'An evening of storytelling through Kathak and live tabla.',
+  ],
+  [
+    'CONCERTS',
+    'Indie Under the Stars',
+    'Mumbai',
+    'Jio World Garden',
+    2,
+    '18:30',
+    '22:00',
+    'Independent bands and singer-songwriters on the garden stage.',
+  ],
+  [
+    'CONFERENCES',
+    'Design Futures Summit',
+    'Bengaluru',
+    'Bangalore International Centre',
+    3,
+    '10:00',
+    '16:00',
+    'Talks about cities, technology and design.',
+  ],
+  [
+    'WORKSHOPS',
+    'Earth & Form',
+    'Pune',
+    'The Clay Studio',
+    4,
+    '16:00',
+    '18:00',
+    'Learn to shape a bowl at the pottery wheel.',
+  ],
+  [
+    'SPORTS',
+    'Sunrise 10K',
+    'Pune',
+    'Pashan Lake',
+    5,
+    '06:00',
+    '09:00',
+    'Run the lakeside route with the local running community.',
+  ],
+  [
+    'EXHIBITIONS',
+    'Beyond the Canvas',
+    'Mumbai',
+    'Kala Ghoda',
+    6,
+    '17:00',
+    '20:00',
+    'Meet emerging artists at a contemporary painting exhibition.',
+  ],
+  [
+    'COLLEGE',
+    'Utsav Campus Fest',
+    'Pune',
+    'Fergusson College',
+    8,
+    '11:00',
+    '18:00',
+    'Student performances, creative stalls and intercollegiate showcases.',
+  ],
+  [
+    'COMMUNITY',
+    'The Courtyard Social',
+    'Jaipur',
+    'Civil Lines',
+    10,
+    '19:30',
+    '21:30',
+    'A courtyard evening with local makers, neighbours and storytellers.',
+  ],
+] as const;
 
 async function seed() {
   const url = new URL(process.env.DATABASE_URL || '');
@@ -63,6 +147,35 @@ async function seed() {
         },
       },
     });
+  });
+  // Add the gallery once to new and existing local demos without changing prior bookings.
+  const admin = await prisma.user.findUnique({ where: { email: 'admin@example.test' } });
+  if (admin?.role !== 'ADMIN') return;
+  const timeZone = 'Asia/Kolkata';
+  await prisma.$transaction(async (tx) => {
+    for (const [category, name, city, venueName, days, start, end, description] of demoEvents) {
+      const date = formatInTimeZone(new Date(Date.now() + days * 86400000), timeZone, 'yyyy-MM-dd');
+      const id = 'local-demo-' + category.toLowerCase();
+      await tx.event.upsert({
+        where: { id },
+        update: {},
+        create: {
+          id,
+          category,
+          name,
+          venueName,
+          venueAddress: city + ', India',
+          description,
+          date: new Date(date),
+          timeZone,
+          startTime: fromZonedTime(date + 'T' + start, timeZone),
+          endTime: fromZonedTime(date + 'T' + end, timeZone),
+          creatorId: admin.id,
+          totalCapacity: 200,
+          zones: { create: [{ name: 'Main area', capacity: 200, type: 'STANDING' }] },
+        },
+      });
+    }
   });
 }
 

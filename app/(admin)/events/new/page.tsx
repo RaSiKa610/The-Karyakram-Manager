@@ -2,11 +2,15 @@
 
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { categories } from '@/lib/categories';
+import {CoverPicker} from '@/components/covers/CoverPicker'
+import {initialCover,coverRequest} from '@/lib/covers'
 
 export default function NewEventPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [cover,setCover]=useState(initialCover)
 
   const [form, setForm] = useState({
     name: '',
@@ -51,8 +55,7 @@ export default function NewEventPage() {
     try {
       const res = await fetch('/api/admin/events', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
+        ...coverRequest(cover,{
           ...form,
           timeZone: form.timeZone.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone,
           totalCapacity: Number(form.totalCapacity),
@@ -64,9 +67,7 @@ export default function NewEventPage() {
         throw new Error(data.error || 'Failed to create event');
       }
 
-      const data = await res.json();
-      // Redirect to the events management dashboard or the event details
-      router.push(`/dashboard`);
+      router.push('/dashboard');
       router.refresh();
     } catch (err: any) {
       setError(err.message);
@@ -101,7 +102,7 @@ export default function NewEventPage() {
 
       <form
         onSubmit={handleSubmit}
-        className="glass-card"
+        className="glass-card event-builder"
         style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '2.5rem' }}
       >
         {/* Basic Info */}
@@ -137,9 +138,7 @@ export default function NewEventPage() {
                 Category
               </label>
               <select name="category" value={form.category} onChange={handleChange} style={inputStyle}>
-                <option value="SPORTS">Sports Match</option>
-                <option value="CONCERTS">Concert / Music</option>
-                <option value="CONFERENCES">Conference / Expo</option>
+                {categories.map(({id, name}) => <option key={id} value={id}>{name}</option>)}
               </select>
             </div>
 
@@ -160,6 +159,7 @@ export default function NewEventPage() {
           </div>
         </div>
 
+        <CoverPicker category={form.category} title={form.name} draft={cover} onChange={setCover} disabled={loading} />
         {/* Location & Time */}
         <div style={{ marginTop: '1rem' }}>
           <h3

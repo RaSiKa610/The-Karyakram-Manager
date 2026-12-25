@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import type { LiveEvent } from '@/types/live';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import {EditCover} from '@/components/covers/CoverPicker'
 
 export default function EventManagementHub() {
   const { id } = useParams();
@@ -53,6 +54,7 @@ export default function EventManagementHub() {
         </p>
       </header>
 
+      <EditCover event={event}/>
       {/* Royal Metrics Bar */}
       <div
         style={{

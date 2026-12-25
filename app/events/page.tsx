@@ -1,6 +1,7 @@
 import { eventDate } from '@/lib/time';
 import Link from 'next/link';
 import { prisma } from '@/lib/prisma';
+import CoverArt from '@/components/covers/CoverArt'
 
 // Ensure the page is dynamically rendered since it fetches live DB data
 export const dynamic = 'force-dynamic';
@@ -36,12 +37,13 @@ export default async function EventsPage() {
         }}
       >
         {!events.length && <p>No upcoming events yet.</p>}
-        {events.map((event: any) => (
+        {events.map((event) => (
           <div
             key={event.id}
             className="glass-card"
             style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}
           >
+            <CoverArt event={event} thumbnail/>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
               <h2 style={{ fontSize: '1.5rem', fontWeight: 600, color: 'var(--dawn-gold)' }}>{event.name}</h2>
               <span

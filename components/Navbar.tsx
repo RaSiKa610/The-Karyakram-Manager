@@ -3,6 +3,7 @@
 import { useState, useEffect, useSyncExternalStore } from 'react';
 import { useSession, signOut } from 'next-auth/react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import styles from './Navbar.module.css';
 
 function listenTheme(callback: () => void) {
@@ -12,6 +13,11 @@ function listenTheme(callback: () => void) {
 }
 
 export default function Navbar() {
+  const pathname = usePathname();
+  return pathname === '/' ? null : <WorkspaceNavbar />;
+}
+
+function WorkspaceNavbar() {
   const { data: session } = useSession();
   const systemDark = useSyncExternalStore(
     listenTheme,

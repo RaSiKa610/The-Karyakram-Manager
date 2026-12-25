@@ -6,7 +6,7 @@ import RoyalDispatchListener from '@/components/RoyalDispatchListener';
 
 export const metadata: Metadata = {
   title: 'The Karyakram Manager',
-  description: 'Intelligent event & venue management platform for large-scale sporting events.',
+  description: 'Discover events, organize your team and welcome guests with Karyakram.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -16,7 +16,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>
           <Navbar />
           <RoyalDispatchListener />
-          <main style={{ position: 'relative', zIndex: 1, paddingTop: '80px' }}>
+          <main className="app-main">
             {children}
           </main>
         </Providers>
