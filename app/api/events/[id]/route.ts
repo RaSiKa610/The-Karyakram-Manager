@@ -15,7 +15,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       },
     });
 
-    if (!event) {
+    if (!event || event.status==='DRAFT') {
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 

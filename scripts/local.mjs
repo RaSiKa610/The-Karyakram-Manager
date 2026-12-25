@@ -27,6 +27,8 @@ Object.assign(process.env, {
   NEXTAUTH_URL: origin,
   NEXTAUTH_SECRET: auth,
   NEXT_TELEMETRY_DISABLED: '1',
+  AUTH_MAIL: test ? 'mailpit' : process.env.AUTH_MAIL || 'mailpit',
+  MAILPIT_PORT: test ? '1026' : '1025',
 });
 const run = (args, env = process.env) => execFileSync(process.execPath, args, { stdio: 'inherit', env });
 const platform = process.platform === 'win32' ? 'windows' : process.platform;
@@ -46,13 +48,14 @@ const postgres = spawn(binaries.postgres, ['-D', data, '-p', String(pgPort), '-h
   stdio: ['ignore', 'ignore', 'pipe'],
   env: { ...process.env, LC_MESSAGES: 'C' },
 });
-let web;
+let web, inbox;
 const closed = (child) => child && (child.exitCode !== null || child.signalCode !== null);
 let stopping = false;
 function stop() {
   if (stopping) return;
   stopping = true;
   if (web && !closed(web)) web.kill();
+  if (inbox && !closed(inbox)) inbox.kill();
   if (
     !closed(postgres) &&
     existsSync(resolve(data, 'postmaster.pid')) &&
@@ -83,6 +86,21 @@ try {
     ...process.env,
     LOCAL_DEMO_PASSWORD: password,
   });
+  if (process.env.AUTH_MAIL === 'mailpit') {
+    const exe = resolve('.local/mailpit', process.platform === 'win32' ? 'mailpit.exe' : 'mailpit');
+    const ui = '127.0.0.1:' + (test ? 8026 : 8025);
+    if (existsSync(exe)) {
+      inbox = spawn(exe, ['--listen', ui, '--smtp', '127.0.0.1:' + process.env.MAILPIT_PORT], {
+        windowsHide: true,
+        stdio: 'ignore',
+      });
+      inbox.on('error', () => console.error('Could not start Mailpit.'));
+      inbox.on('exit', () => {
+        if (!stopping) console.warn('Mailpit exited. Check your inbox ports.');
+      });
+    }
+    console.log('Local test inbox http://' + ui);
+  }
   const mode = test || process.argv.includes('--production') ? ['start'] : ['dev', '--webpack'];
   web = spawn(
     process.execPath,

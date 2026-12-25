@@ -14,7 +14,7 @@ if (
   throw Error('Run with npm run test:local on the isolated test server.');
 const db = new PrismaClient();
 
-async function signIn(role) {
+async function signIn(role, email = role + '@example.test') {
   const cookies = new Map();
   async function request(url, options = {}) {
     const result = await fetch(origin + url, {
@@ -36,7 +36,7 @@ async function signIn(role) {
     method: 'POST',
     body: new URLSearchParams({
       csrfToken,
-      email: role + '@example.test',
+      email,
       password,
       json: 'true',
       callbackUrl: origin,
@@ -60,7 +60,7 @@ async function signIn(role) {
 
 test('local event lifecycle', async (t) => {
   t.after(() => db.$disconnect());
-  const [admin, host, staff, guest] = await Promise.all(['admin', 'host', 'staff', 'attendee'].map(signIn));
+  const [admin, host, staff, guest] = await Promise.all(['admin', 'host', 'staff', 'attendee'].map((role) => signIn(role)));
   const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const input = {
     name: 'Integration ' + randomUUID(),
@@ -78,6 +78,7 @@ test('local event lifecycle', async (t) => {
     ],
   };
   const events = '/api/admin/events';
+  const accounts = [];
   await t.test('new accounts are attendees, empty optional phone is allowed', async () => {
     const user = {
       firstName: 'A',
@@ -88,9 +89,23 @@ test('local event lifecycle', async (t) => {
     };
     assert.equal((await guest.post('/api/auth/register', { ...user, role: 'ADMIN' })).status, 400);
     for (let i = 0; i < 2; i++) {
-      const r = await guest.post('/api/auth/register', { ...user, email: randomUUID() + '@example.test' });
+      const email = randomUUID() + '@example.test';
+      accounts.push(email);
+      assert.equal((await guest.post('/api/auth/register', { ...user, email })).status, 400);
+      assert.equal((await guest.post('/api/auth/challenge', { email, action: 'register' })).status, 200);
+      const inbox = 'http://127.0.0.1:8026/api/v1/';
+      const { messages } = await (await fetch(inbox + 'messages')).json();
+      const mail = messages.find((m) => m.To[0].Address === email);
+      const { Text } = await (await fetch(inbox + 'message/' + mail.ID)).json();
+      const code = Text.match(/\b\d{6}\b/)[0];
+      assert.equal(
+        (await guest.post('/api/auth/register', { ...user, email, code, role: 'ADMIN' })).status,
+        400,
+      );
+      const r = await guest.post('/api/auth/register', { ...user, email, code });
       assert.equal(r.status, 201);
       assert.equal((await r.json()).user.role, 'ATTENDEE');
+      assert.equal((await guest.post('/api/auth/register', { ...user, email, code })).status, 400);
     }
   });
   const create = async (actor, body) => {
@@ -100,6 +115,55 @@ test('local event lifecycle', async (t) => {
   };
   const event = await create(host, input);
   const eventId = event.id;
+  await t.test('organizer intent only permits private drafts until profile submission', async () => {
+    const owner = await signIn('attendee', accounts[0]);
+    const data = {
+      action: 'profile',
+      intent: 'BOTH',
+      name: randomUUID(),
+      kind: 'College',
+      city: 'Pune',
+      website: '',
+      description: 'Test organizer',
+    };
+    assert.equal((await owner.post('/api/organizer', { ...data, submit: false })).status, 200);
+    assert.equal((await owner.post(events, input)).status, 403);
+    const draftResult = await owner.post(events + '?draft=1', input);
+    assert.equal(draftResult.status, 201);
+    const { event: draft } = await draftResult.json();
+    assert.equal(draft.status, 'DRAFT');
+    assert.equal((await guest.get('/api/events/' + draft.id)).status, 404);
+    const publish = { action: 'publish', eventId: draft.id };
+    assert.equal((await owner.post('/api/organizer', publish)).status, 403);
+    assert.equal((await owner.post('/api/organizer', { ...data, submit: true })).status, 200);
+    assert.equal((await owner.post('/api/organizer', publish)).status, 200);
+    await db.eventZone.deleteMany({ where: { eventId: draft.id } });
+    await db.event.delete({ where: { id: draft.id } });
+  });
+  await t.test('recovery codes are single use and invalidate existing sessions', async () => {
+    const email = accounts[1],
+      account = await signIn('attendee', email);
+    const send = (payload) => guest.post('/api/auth/challenge', { email, ...payload });
+    assert.equal((await send({ action: 'code' })).status, 200);
+    assert.equal((await send({ action: 'code' })).status, 429);
+    const inbox = 'http://127.0.0.1:8026/api/v1/';
+    const { messages } = await (await fetch(inbox + 'messages')).json();
+    const mail = messages.find((m) => m.To[0].Address === email);
+    const { Text } = await (await fetch(inbox + 'message/' + mail.ID)).json();
+    const code = Text.match(/[0-9]{6}/)[0];
+    const verified = await send({ action: 'verify', token: code });
+    assert.equal(verified.status, 200);
+    assert.equal((await send({ action: 'verify', token: code })).status, 400);
+    const payload = {
+      action: 'reset',
+      method: 'code',
+      password: randomUUID(),
+      token: (await verified.json()).token,
+    };
+    assert.equal((await send(payload)).status, 200);
+    assert.equal((await send(payload)).status, 400);
+    assert.equal((await account.get('/api/user/tickets')).status, 401);
+  });
   await t.test('homepage lists upcoming events and respects organizer roles', async () => {
     const publicPage = await fetch(origin + '/');
     assert.equal(publicPage.status, 200);

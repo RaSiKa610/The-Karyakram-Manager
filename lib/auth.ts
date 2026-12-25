@@ -2,6 +2,7 @@ import { NextAuthOptions } from 'next-auth';
 import CredentialsProvider from 'next-auth/providers/credentials';
 import { prisma } from '@/lib/prisma';
 import bcrypt from 'bcryptjs';
+import { allowed, consume } from './challenge';
 
 export const authOptions: NextAuthOptions = {
   providers: [
@@ -10,34 +11,36 @@ export const authOptions: NextAuthOptions = {
       credentials: {
         email: { label: 'Email', type: 'email' },
         password: { label: 'Password', type: 'password' },
+        code: { label: 'Email code', type: 'text' },
+        remember: { label: 'Remember me', type: 'text' },
       },
       async authorize(credentials) {
-        if (!credentials?.email || !credentials?.password) {
-          throw new Error('Missing credentials');
-        }
-
-        let user = await prisma.user.findUnique({
-          where: { email: credentials.email.trim() },
+        const email = credentials?.email?.trim().toLowerCase();
+        if (!credentials || !email || email.length > 254) return null;
+        if (!(await allowed('sign-in:' + email, 12, 300))) throw Error('TooManyAttempts');
+        const user = await prisma.user.findFirst({
+          where: { email: { equals: email, mode: 'insensitive' } },
         });
-
-        if (!user && credentials.email.trim() !== credentials.email.trim().toLowerCase()) {
-          user = await prisma.user.findUnique({ where: { email: credentials.email.trim().toLowerCase() } });
-        }
-        if (!user) {
-          throw new Error('Invalid credentials');
-        }
-
-        const passwordMatch = await bcrypt.compare(credentials.password, user.passwordHash);
-
-        if (!passwordMatch) {
-          throw new Error('Invalid credentials');
-        }
+        if (!user) return null;
+        if (credentials.code) {
+          if (!(await consume(email, 'login', credentials.code))) return null;
+          if (!user.emailVerifiedAt)
+            await prisma.user.update({ where: { id: user.id }, data: { emailVerifiedAt: new Date() } });
+        } else if (
+          !credentials.password ||
+          Buffer.byteLength(credentials.password) > 72 ||
+          !(await bcrypt.compare(credentials.password, user.passwordHash))
+        )
+          return null;
 
         return {
           id: user.id,
           email: user.email,
           name: `${user.firstName} ${user.lastName}`,
           role: user.role,
+          intent: user.intent,
+          sessionVersion: user.sessionVersion,
+          remember: credentials.remember === 'true',
         };
       },
     }),
@@ -50,13 +53,27 @@ export const authOptions: NextAuthOptions = {
       if (user) {
         token.role = user.role;
         token.id = user.id;
+        token.intent = user.intent;
+        token.sessionVersion = user.sessionVersion;
+        token.validUntil = Date.now() + (user.remember ? 30 * 24 : 12) * 3600000;
       }
       // Never retain an elevated role after it is revoked in the database.
       if (!user) {
         const current =
-          token.id && (await prisma.user.findUnique({ where: { id: token.id }, select: { role: true } }));
-        if (!current) throw new Error('Account unavailable');
+          token.id &&
+          (await prisma.user.findUnique({
+            where: { id: token.id },
+            select: { role: true, sessionVersion: true, intent: true },
+          }));
+        if (
+          !current ||
+          current.sessionVersion !== token.sessionVersion ||
+          !token.validUntil ||
+          Date.now() >= token.validUntil
+        )
+          throw new Error('Session expired');
         token.role = current.role;
+        token.intent = current.intent;
       }
       return token;
     },
@@ -64,6 +81,8 @@ export const authOptions: NextAuthOptions = {
       if (session.user) {
         session.user.role = token.role;
         session.user.id = token.id;
+        session.user.intent = token.intent;
+        session.expires = new Date(token.validUntil).toISOString();
       }
       return session;
     },

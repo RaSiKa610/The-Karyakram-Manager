@@ -4,17 +4,24 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
+      intent: string;
       role: string;
     } & DefaultSession["user"];
   }
 
   interface User extends DefaultUser {
     role: string;
+    intent: string;
+    sessionVersion: number;
+    remember: boolean;
   }
 }
 
 declare module "next-auth/jwt" {
   interface JWT {
+    sessionVersion: number;
+    validUntil: number;
+    intent: string;
     id: string;
     role: string;
   }

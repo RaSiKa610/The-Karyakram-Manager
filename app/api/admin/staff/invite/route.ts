@@ -28,10 +28,13 @@ export async function POST(req: Request) {
     // Verify user is a staff member
     const targetUser = await prisma.user.findUnique({
       where: { id: staffId },
-      select: { role: true },
+      select: { role: true, intent: true, emailVerifiedAt: true },
     });
 
-    if (targetUser?.role !== 'STAFF') {
+    if (
+      targetUser?.role !== 'STAFF' &&
+      !(targetUser?.role === 'ATTENDEE' && targetUser.intent === 'ATTEND' && targetUser.emailVerifiedAt)
+    ) {
       return NextResponse.json({ error: 'User is not a staff member' }, { status: 400 });
     }
 

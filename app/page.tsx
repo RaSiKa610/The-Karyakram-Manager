@@ -35,7 +35,9 @@ export default async function Home() {
               </h2>
               <p>Bring yours to life with Karyakram.</p>
               {session && !organizer ? (
-                <p>Ask your administrator for organizer access to create an event.</p>
+                <a className="action" href={session.user.role==='STAFF'?'/staff/duties':'/organizer'}>
+                  {session.user.role==='STAFF'?'My duties':'Organizer workspace'} <ArrowUpRight className="pic" aria-hidden />
+                </a>
               ) : (
                 <a className="action" href={organizer ? '/events/new' : '/login?callbackUrl=/events/new'}>
                   Start Organizing <ArrowUpRight className="pic" aria-hidden />

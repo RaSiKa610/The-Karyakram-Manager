@@ -13,7 +13,7 @@ export function isOrganizer(user: Actor) {
 export async function canManage(user: Actor, eventId: string) {
   if (!eventId || !isOrganizer(user)) return false;
   return !!(await prisma.event.findFirst({
-    where: { id: eventId, ...(user.role === 'HOST' ? { creatorId: user.id } : {}) },
+    where: { id: eventId, status: { not: 'DRAFT' }, ...(user.role === 'HOST' ? { creatorId: user.id } : {}) },
     select: { id: true },
   }));
 }

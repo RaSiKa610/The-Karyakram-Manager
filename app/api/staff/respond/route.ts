@@ -10,7 +10,8 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (session.user.role !== 'STAFF') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!['STAFF', 'ATTENDEE'].includes(session.user.role))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const userId = session.user.id;
     const { assignmentId, status } = await req.json();
 
@@ -24,9 +25,18 @@ export async function POST(req: Request) {
 
     if (typeof assignmentId !== 'string')
       return NextResponse.json({ error: 'Invalid assignment' }, { status: 400 });
-    const updated = await prisma.staffAssignment.updateMany({
-      where: { id: assignmentId, staffId: userId, status: 'PENDING' },
-      data: { status, respondedAt: new Date() },
+    const updated = await prisma.$transaction(async (tx) => {
+      const result = await tx.staffAssignment.updateMany({
+        where: { id: assignmentId, staffId: userId, status: 'PENDING' },
+        data: { status, respondedAt: new Date() },
+      });
+      if (result.count && status === 'ACCEPTED' && session.user.role === 'ATTENDEE') {
+        await tx.user.update({
+          where: { id: userId, role: 'ATTENDEE', intent: 'ATTEND', emailVerifiedAt: { not: null } },
+          data: { role: 'STAFF' },
+        });
+      }
+      return result;
     });
     if (!updated.count)
       return NextResponse.json({ error: 'Invitation unavailable or already answered' }, { status: 409 });
@@ -41,7 +51,8 @@ export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (session.user.role !== 'STAFF') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!['STAFF', 'ATTENDEE'].includes(session.user.role))
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const userId = session.user.id;
 
     const invitations = await prisma.staffAssignment.findMany({

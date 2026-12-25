@@ -23,7 +23,7 @@ export default function AlertsInbox() {
       try {
         const [alertRes, inviteRes] = await Promise.all([
           fetch('/api/user/alerts'),
-          session?.user.role === 'STAFF' ? fetch('/api/staff/respond') : null,
+          ['STAFF','ATTENDEE'].includes(session?.user.role||'') ? fetch('/api/staff/respond') : null,
         ]);
 
         if (alertRes.ok) {

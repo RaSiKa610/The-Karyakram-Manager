@@ -149,7 +149,7 @@ export default function StaffManagementPage() {
           <div className={styles.searchWrapper}>
             <input
               type="text"
-              placeholder="Search by name or email..."
+              placeholder="Staff name or full attendee email"
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
               className={styles.searchInput}

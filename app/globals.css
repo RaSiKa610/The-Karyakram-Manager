@@ -70,7 +70,7 @@ body {
 
 /* Glassmorphism Utilities */
 .app-main {position:relative;z-index:1}
-.app-main:not(:has(> #k-home)) {padding-top:80px}
+.app-main:not(:has(> #k-home, > #ka-tour)) {padding-top:80px}
 
 .glass-card {
   background: var(--glass-bg);

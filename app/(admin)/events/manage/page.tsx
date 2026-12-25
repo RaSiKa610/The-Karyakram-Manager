@@ -8,7 +8,7 @@ export default async function ManageEventsPage() {
     user: { id: userId, role: userRole },
   } = await requireOrganizer();
   const events = await prisma.event.findMany({
-    where: userRole === 'ADMIN' ? {} : { creatorId: userId },
+    where: {status:{not:'DRAFT'}, ...(userRole === 'ADMIN' ? {} : { creatorId: userId })},
     orderBy: { date: 'desc' },
   });
 

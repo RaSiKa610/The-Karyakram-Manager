@@ -20,11 +20,21 @@ export async function GET(req: Request) {
     if (query.trim().length < 2) return NextResponse.json({ staffMembers: [] });
     const staffMembers = await prisma.user.findMany({
       where: {
-        role: 'STAFF',
         OR: [
-          { firstName: { contains: query, mode: 'insensitive' } },
-          { lastName: { contains: query, mode: 'insensitive' } },
-          { email: { contains: query, mode: 'insensitive' } },
+          {
+            role: 'ATTENDEE',
+            intent: 'ATTEND',
+            emailVerifiedAt: { not: null },
+            email: query.trim().toLowerCase(),
+          },
+          {
+            role: 'STAFF',
+            OR: [
+              { firstName: { contains: query, mode: 'insensitive' } },
+              { lastName: { contains: query, mode: 'insensitive' } },
+              { email: { contains: query, mode: 'insensitive' } },
+            ],
+          },
         ],
       },
       select: {

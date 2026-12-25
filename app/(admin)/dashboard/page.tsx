@@ -6,7 +6,7 @@ import Link from 'next/link';
 export default async function DashboardPage() {
   const session = await requireOrganizer();
   const userRole = session.user.role;
-  const where = userRole === 'ADMIN' ? {} : { creatorId: session.user.id };
+  const where = {status:{not:'DRAFT'}, ...(userRole === 'ADMIN' ? {} : { creatorId: session.user.id })};
   const [myEventsCount, totalAttendees, upcoming, recentEvents] = await Promise.all([
     prisma.event.count({ where }),
     prisma.registration.count({ where: { event: where, status: 'APPROVED' } }),

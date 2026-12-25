@@ -30,7 +30,8 @@ const eventInput = z.object({
 export async function POST(req: Request) {
   const session = await getServerSession(authOptions);
   if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
-  if (!isOrganizer(session.user))
+  const draft = new URL(req.url).searchParams.get('draft') === '1';
+  if (!isOrganizer(session.user) && !(draft && ['ORGANIZE', 'BOTH'].includes(session.user.intent)))
     return NextResponse.json({ error: 'Organizer access required' }, { status: 403 });
   try {
     const payload = await readCreation(req);
@@ -65,6 +66,7 @@ export async function POST(req: Request) {
         ...cover.data,
         ...(cover.upload ? { upload: { create: cover.upload } } : {}),
         creatorId: session.user.id,
+        status: draft ? 'DRAFT' : 'UPCOMING',
         date: new Date(date + 'T00:00:00Z'),
         startTime: start,
         endTime: end,

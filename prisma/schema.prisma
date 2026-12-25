@@ -17,6 +17,10 @@ model User {
   email            String   @unique
   phone            String?  @unique
   passwordHash     String   @map("password_hash")
+  sessionVersion   Int      @default(0)
+  emailVerifiedAt  DateTime?
+  intent           String   @default("ATTEND")
+  organizer        OrganizerProfile?
   firstName        String   @map("first_name")
   lastName         String   @map("last_name")
   profilePictureUrl String? @map("profile_picture_url")
@@ -43,6 +47,33 @@ model User {
   registrations  Registration[]
   checkIns       CheckIn[]
   staffAssignments StaffAssignment[]
+}
+
+model OrganizerProfile {
+  userId      String @id
+  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  kind        String
+  city        String
+  description String
+  website     String?
+  status      String @default("PENDING")
+}
+
+model AuthChallenge {
+  key        String @id
+  email      String
+  digest     String
+  attempts   Int @default(0)
+  issuedAt   DateTime @default(now())
+  expiresAt  DateTime
+  @@index([expiresAt])
+}
+
+model AuthLimit {
+  key       String @id
+  count     Int @default(1)
+  until     DateTime
 }
 
 model UserPreference {

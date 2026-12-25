@@ -3,7 +3,7 @@ import { prisma } from '@/lib/prisma';
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const field = new URL(req.url).searchParams.get('size') === 'thumb' ? 'thumbnail' : 'image';
-  const row = await prisma.eventCover.findUnique({ where: { id }, select: { [field]: true } });
+  const row = await prisma.eventCover.findUnique({ where: { id,event:{status:{not:'DRAFT'}} }, select: { [field]: true } });
   if (!row) return new Response(null, { status: 404 });
   return new Response(new Uint8Array(row[field]), {
     headers: {

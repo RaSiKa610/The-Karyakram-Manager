@@ -27,6 +27,16 @@ The first install downloads the packages, Prisma engines and a PostgreSQL binary
 
 Use separate browser profiles for different accounts. Stop the server with Ctrl+C. Restart with `npm run local`. The demo persists in `.local/demo`, including its generated credentials. Do not share or commit that directory. Ports 3187 and 55488 must be free. The launcher always targets its own loopback database, even if you have an existing DATABASE_URL.
 
+## Accounts and email
+
+Use **Create an account** to choose how you plan to use Karyakram. A six-digit code verifies your email before the account is created. Passwordless sign-in and password recovery also use email. Codes and links expire after 10 minutes. **Remember me** allows a session of up to 30 days. Other sessions last up to 12 hours. A password reset invalidates previous sessions.
+
+Local email stays on this computer. Extract the official [Mailpit release](https://github.com/axllent/mailpit/releases) for your platform into .local/mailpit so the launcher can start mailpit.exe on Windows or mailpit on Linux and macOS. Alternatively run Mailpit separately on loopback. The [demo inbox](http://127.0.0.1:8025) uses port 8025 with SMTP on 1025. Tests use 8026 and 1026. Anyone with access to the local inbox can use the codes. Use sample data only and keep the inbox private.
+
+For actual email delivery outside the demo, configure AUTH_MAIL=brevo, BREVO_API_KEY and MAIL_FROM with a verified sender in the server environment. Set NEXTAUTH_URL to the application origin. The test launcher always uses Mailpit. Keep secrets out of source control.
+
+Organizer and dual accounts can create private drafts from **Workspace**. Completing the profile with a verified email activates publishing. An existing organizer name sends the profile to **Reviews** for an administrator to check. This checks email ownership and profile completion only. It does not certify the organizer's legal identity. To invite a registered attendee as staff, search for their full verified email address. They accept in **Alerts**.
+
 ## Event covers
 
 When creating an event, keep the category default, choose Kamal or Utsav, or upload a still JPG, PNG or WebP up to 5 MB and 32 megapixels. Preview the cover on desktop and mobile. For an existing event, the owner or an administrator can open **Edit cover**, adjust the framing, zoom and shading, then select **Save cover**. **Restore default** returns to the category artwork when saved.
