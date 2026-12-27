@@ -14,6 +14,7 @@ export function defaultTheme(category: string) {
 }
 
 export function coverChoice(url: string | null): Choice {
+  if (url === '/covers/raag.svg') return 'existing';
   if (url === themes.kamal) return 'kamal';
   if (url === themes.utsav) return 'utsav';
   if (url && /^\/api\/covers\/[a-f0-9-]{36}$/.test(url)) return 'existing';
@@ -22,7 +23,8 @@ export function coverChoice(url: string | null): Choice {
 
 export function coverSource(event: Pick<Cover, 'bannerImageUrl' | 'category'>, thumb = false) {
   const type = coverChoice(event.bannerImageUrl);
-  if (type === 'existing') return event.bannerImageUrl + (thumb ? '?size=thumb' : '');
+  if (type === 'existing')
+    return event.bannerImageUrl + (thumb && event.bannerImageUrl?.startsWith('/api/') ? '?size=thumb' : '');
   return themes[type === 'kamal' || type === 'utsav' ? type : defaultTheme(event.category)];
 }
 

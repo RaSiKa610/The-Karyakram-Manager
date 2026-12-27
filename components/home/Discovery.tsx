@@ -3,10 +3,11 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight, Bookmark, CalendarDays, MapPin, X } from 'lucide-react';
-import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import CoverArt from '@/components/covers/CoverArt';
 import { categories } from '@/lib/categories';
-import type { UpcomingEvent } from '@/lib/upcomingEvents';
+import { useLibrary } from '@/components/events/useLibrary';
+import type { Library, UpcomingEvent } from '@/lib/upcomingEvents';
 import Experience from './Experience';
 
 const windows = [
@@ -17,23 +18,6 @@ const windows = [
   { name: 'This Month', matches: (e: UpcomingEvent) => e.thisMonth },
 ];
 
-// A browser-local reading list works before sign-in and contains event IDs only.
-const key = 'karyakram.saved.v1';
-const subscribe = (notify: () => void) => {
-  window.addEventListener('storage', notify);
-  window.addEventListener('saved-events', notify);
-  return () => {
-    window.removeEventListener('storage', notify);
-    window.removeEventListener('saved-events', notify);
-  };
-};
-const read = () => {
-  try {
-    return localStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-};
 function Save({ event, saved, onToggle }: { event: UpcomingEvent; saved: boolean; onToggle: () => void }) {
   return (
     <button className="save" aria-pressed={saved} aria-label={'Save ' + event.name} onClick={onToggle}>
@@ -44,11 +28,11 @@ function Save({ event, saved, onToggle }: { event: UpcomingEvent; saved: boolean
 
 export default function Discovery({
   events,
-  signedIn,
+  initial,
   children,
 }: {
   events: UpcomingEvent[];
-  signedIn: boolean;
+  initial: Library['saved'] | null;
   children: ReactNode;
 }) {
   const [category, setCategory] = useState('');
@@ -58,9 +42,8 @@ export default function Discovery({
   const [onlySaved, setOnlySaved] = useState(false);
   const [message, setMessage] = useState('');
   const [organizer, setOrganizer] = useState(false);
-  const saved = useSyncExternalStore(subscribe, read, () => '')
-    .split(',')
-    .filter(Boolean);
+  const signedIn = initial !== null;
+  const { saved, change } = useLibrary(initial);
   const locations = [...new Set(events.map((e) => e.location))].sort();
   const matches = events.filter(
     (e) =>
@@ -70,15 +53,13 @@ export default function Discovery({
       (!onlySaved || saved.includes(e.id)),
   );
   const spotlight = events.slice(0, 3);
-  function save(e: UpcomingEvent) {
+  async function save(e: UpcomingEvent) {
     const remove = saved.includes(e.id);
-    try {
-      localStorage.setItem(key, (remove ? saved.filter((id) => id !== e.id) : [...saved, e.id]).join(','));
-      window.dispatchEvent(new Event('saved-events'));
-      setMessage(e.name + (remove ? ' removed from saved events.' : ' saved on this device.'));
-    } catch {
-      setMessage('This browser does not allow saving events.');
-    }
+    setMessage(
+      (await change(e.id, remove))
+        ? e.name + (remove ? ' removed.' : signedIn ? ' saved.' : ' saved on this device.')
+        : 'Could not update saved events. Please retry.',
+    );
   }
   function reset(id = '', showSaved = false) {
     setCategory(id);
@@ -99,9 +80,9 @@ export default function Discovery({
             <h2 id="spot-title">In the Spotlight</h2>
             <p className="sub">Exceptional gatherings, thoughtfully curated for you.</p>
           </div>
-          <a className="link" href="#km-events" onClick={() => reset()}>
+          <Link className="link" href="/events">
             View All Events <ArrowUpRight className="pic" aria-hidden />
-          </a>
+          </Link>
         </div>
         {spotlight.length ? (
           <div className={'features count-' + spotlight.length}>
@@ -247,10 +228,15 @@ export default function Discovery({
         </div>
         {matches.length > 5 && (
           <div className="all center">
-            <button className="link" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
-              {expanded ? 'Show fewer events' : 'View All Events'}{' '}
-              <ArrowUpRight className="pic" aria-hidden />
-            </button>
+            <a
+              className="link"
+              href={
+                '/events?' +
+                new URLSearchParams({ category, city: location, when: when ? windows[when].name : '' })
+              }
+            >
+              View All Events <ArrowUpRight className="pic" aria-hidden />
+            </a>
           </div>
         )}
       </section>
@@ -263,9 +249,7 @@ export default function Discovery({
         <div className="footcols">
           <div>
             <b>Discover</b>
-            <a href="#km-events" onClick={() => reset()}>
-              Explore Events
-            </a>
+            <Link href="/events">Explore Events</Link>
             <a href="#km-categories">Categories</a>
             <a href="#km-spot">Featured Events</a>
           </div>
@@ -291,9 +275,7 @@ export default function Discovery({
               Attendee Guide
             </a>
             <Link href={signedIn ? '/tickets' : '/login?callbackUrl=/tickets'}>My Tickets</Link>
-            <a href="#km-events" onClick={() => reset('', true)}>
-              Saved Events
-            </a>
+            <Link href="/events?saved=1">Saved Events</Link>
           </div>
         </div>
         <a href="#km-top" className="endword">

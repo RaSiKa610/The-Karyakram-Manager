@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { categories } from '@/lib/categories';
+import { features } from '@/lib/features';
 import { CoverPicker } from '@/components/covers/CoverPicker';
 import { initialCover, coverRequest } from '@/lib/covers';
 
@@ -17,6 +18,10 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
     category: 'SPORTS',
     venueName: '',
     venueAddress: '',
+    city: '',
+    latitude: '',
+    longitude: '',
+    online: false,
     date: '',
     startTime: '',
     endTime: '',
@@ -28,6 +33,8 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
       { name: 'Imperial Lounge', capacity: 200, type: 'VIP' },
     ],
   });
+
+  const [access, setAccess] = useState<Record<string, string>>({});
 
   const handleZoneChange = (index: number, field: string, value: any) => {
     const newZones = [...form.zones];
@@ -57,6 +64,10 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
         method: 'POST',
         ...coverRequest(cover, {
           ...form,
+          latitude: form.latitude && !form.online ? Number(form.latitude) : null,
+          longitude: form.longitude && !form.online ? Number(form.longitude) : null,
+          accessFeatures: features.filter((k) => access[k] === 'yes'),
+          unavailable: features.filter((k) => access[k] === 'no'),
           timeZone: form.timeZone.trim() || Intl.DateTimeFormat().resolvedOptions().timeZone,
           totalCapacity: Number(form.totalCapacity),
         }),
@@ -209,12 +220,31 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
                 value={form.venueAddress}
                 onChange={handleChange}
                 required
-                placeholder="City center, NY"
+                placeholder="Street, city and country or Online"
                 style={inputStyle}
               />
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <label>
+                City
+                <input
+                  style={inputStyle}
+                  name="city"
+                  value={form.city}
+                  onChange={handleChange}
+                  maxLength={100}
+                  disabled={form.online}
+                />
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={form.online}
+                  onChange={(e) => setForm({ ...form, online: e.target.checked })}
+                />{' '}
+                Online event
+              </label>
               <label>Venue time zone (defaults to your device)</label>
               <input
                 name="timeZone"
@@ -265,6 +295,56 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
           </div>
         </div>
 
+        {!form.online && (
+          <details>
+            <summary>Venue map pin (optional)</summary>
+            <label>
+              Latitude
+              <input
+                style={inputStyle}
+                type="number"
+                step="any"
+                min={-90}
+                max={90}
+                name="latitude"
+                value={form.latitude}
+                onChange={handleChange}
+                required={!!form.longitude}
+              />
+            </label>
+            <label>
+              Longitude
+              <input
+                style={inputStyle}
+                type="number"
+                step="any"
+                min={-180}
+                max={180}
+                name="longitude"
+                value={form.longitude}
+                onChange={handleChange}
+                required={!!form.latitude}
+              />
+            </label>
+          </details>
+        )}
+        <details>
+          <summary>Accessibility information</summary>
+          {features.map((k) => (
+            <label key={k} style={{ display: 'block', marginTop: 12 }}>
+              {k}
+              <select
+                style={inputStyle}
+                value={access[k] || ''}
+                onChange={(e) => setAccess({ ...access, [k]: e.target.value })}
+              >
+                <option value="">Information not provided</option>
+                <option value="yes">Available</option>
+                <option value="no">Unavailable</option>
+              </select>
+            </label>
+          ))}
+        </details>
         {/* Zones Section */}
         <div style={{ marginTop: '1rem' }}>
           <div

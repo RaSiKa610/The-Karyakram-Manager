@@ -80,7 +80,7 @@ export function HomeHeader({ role }: { role?: string }) {
               <a
                 key={id}
                 className={active === id ? 'current' : ''}
-                href={'#' + id}
+                href={id === 'km-events' ? '/events' : '#' + id}
                 aria-current={active === id ? 'location' : undefined}
               >
                 {label}
@@ -144,9 +144,9 @@ export function Hero({ children }: { children: React.ReactNode }) {
         </h1>
         <p className="intro">Discover, organize and experience events that bring people together.</p>
         <div className="actions">
-          <a href="#km-events" className="action">
+          <Link href="/events" className="action">
             Explore Events <ArrowRight className="pic" aria-hidden />
-          </a>
+          </Link>
           <a href="#km-organize" className="action ghost">
             Organize an Event <ArrowUpRight className="pic" aria-hidden />
           </a>

@@ -43,6 +43,7 @@ model User {
 
   // Relations
   preferences    UserPreference?
+  savedEvents    SavedEvent[]
   createdEvents  Event[]         @relation("CreatedEvents")
   registrations  Registration[]
   checkIns       CheckIn[]
@@ -99,6 +100,11 @@ model Event {
   category         String   @map("event_category") // SPORTS, CONCERTS, CONFERENCES
   venueName        String   @map("venue_name")
   venueAddress     String   @map("venue_address")
+  city             String?
+  accessFeatures   String[] @default([])
+  unavailable      String[] @default([])
+  online           Boolean @default(false)
+  bookmarks        SavedEvent[]
   latitude         Float?
   longitude        Float?
 
@@ -139,6 +145,18 @@ model EventCover {
   event     Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
   image     Bytes
   thumbnail Bytes
+}
+
+model SavedEvent {
+  userId String
+  eventId String
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  collections String[] @default([])
+  remind Boolean @default(false)
+  startAtSave DateTime
+  @@id([userId,eventId])
+  @@index([eventId])
 }
 
 model EventZone {

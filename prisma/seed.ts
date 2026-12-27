@@ -86,6 +86,66 @@ const demoEvents = [
     '21:30',
     'A courtyard evening with local makers, neighbours and storytellers.',
   ],
+  [
+    'CONCERTS',
+    'Raag at Dusk',
+    'Pune',
+    'Bal Gandharva Rang Mandir',
+    1,
+    '18:00',
+    '20:00',
+    'An intimate evening of Hindustani music.',
+  ],
+  [
+    'EXHIBITIONS',
+    'Threads of India',
+    'Delhi',
+    'Crafts Museum',
+    9,
+    '11:00',
+    '17:00',
+    'Textiles, block prints and handwoven stories.',
+  ],
+  [
+    'WORKSHOPS',
+    'The Art of Kolam',
+    'Chennai',
+    'Garden Studio',
+    12,
+    '10:00',
+    '12:00',
+    'Learn traditional patterns with rice flour.',
+  ],
+  [
+    'COMMUNITY',
+    'Stories Across Cities',
+    'Online',
+    'Online',
+    14,
+    '19:00',
+    '20:00',
+    'An online storytelling circle.',
+  ],
+  [
+    'SPORTS',
+    'Yoga by the Lake',
+    'Hyderabad',
+    'Hussain Sagar',
+    15,
+    '07:00',
+    '08:00',
+    'Gentle movement and breath work by the lake.',
+  ],
+  [
+    'PERFORMING_ARTS',
+    'Theatre in the Round',
+    'Kolkata',
+    'Academy of Fine Arts',
+    18,
+    '18:30',
+    '20:30',
+    'A new play followed by a conversation.',
+  ],
 ] as const;
 
 async function seed() {
@@ -152,15 +212,34 @@ async function seed() {
   const admin = await prisma.user.findUnique({ where: { email: 'admin@example.test' } });
   if (admin?.role !== 'ADMIN') return;
   const timeZone = 'Asia/Kolkata';
+  // This local sample illustrates a custom poster alongside the default wallpapers.
+  const musicId = 'local-demo-concerts-pune';
+  const poster = '/covers/raag.svg';
+  await prisma.event.updateMany({
+    where: { id: musicId, creatorId: admin.id, bannerImageUrl: null, name: 'Raag at Dusk' },
+    data: { bannerImageUrl: poster },
+  });
   await prisma.$transaction(async (tx) => {
+    const seen = new Set<string>();
     for (const [category, name, city, venueName, days, start, end, description] of demoEvents) {
       const date = formatInTimeZone(new Date(Date.now() + days * 86400000), timeZone, 'yyyy-MM-dd');
-      const id = 'local-demo-' + category.toLowerCase();
+      const id =
+        'local-demo-' + category.toLowerCase() + (seen.has(category) ? '-' + city.toLowerCase() : '');
+      seen.add(category);
       await tx.event.upsert({
         where: { id },
         update: {},
         create: {
           id,
+          city,
+          bannerImageUrl: id === musicId ? poster : null,
+          online: city === 'Online',
+          accessFeatures:
+            city === 'Online'
+              ? ['Live captions', 'Online participation']
+              : name === 'Raag at Dusk'
+                ? ['Accessible seating', 'Wheelchair access', 'Step-free entrance']
+                : [],
           category,
           name,
           venueName,

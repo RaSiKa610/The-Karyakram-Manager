@@ -5,7 +5,7 @@ import { getServerSession } from 'next-auth';
 import { ArrowUpRight } from 'lucide-react';
 import { authOptions } from '@/lib/auth';
 import { isOrganizer } from '@/lib/access';
-import { upcomingEvents } from '@/lib/upcomingEvents';
+import { upcomingEvents, accountLibrary } from '@/lib/upcomingEvents';
 import { HomeHeader, Hero } from '@/components/home/Opening';
 import Discovery from '@/components/home/Discovery';
 import '@/components/home/home.css';
@@ -18,6 +18,7 @@ const lamp = readFileSync(join(process.cwd(), 'public/covers/deepam.svg'), 'utf8
 
 export default async function Home() {
   const [session, events] = await Promise.all([getServerSession(authOptions), upcomingEvents()]);
+  const library = await accountLibrary(session?.user.id);
   const organizer = !!session && isOrganizer(session.user);
   return (
     <div id="k-home">
@@ -25,7 +26,7 @@ export default async function Home() {
       <Hero>
         <div dangerouslySetInnerHTML={{ __html: lamp }} />
       </Hero>
-      <Discovery events={events} signedIn={!!session}>
+      <Discovery events={events} initial={session ? library.saved : null}>
         <section className="part dark closeup" id="km-organize" aria-labelledby="organize-heading">
           <div className="wrap invite">
             <div>
@@ -35,8 +36,9 @@ export default async function Home() {
               </h2>
               <p>Bring yours to life with Karyakram.</p>
               {session && !organizer ? (
-                <a className="action" href={session.user.role==='STAFF'?'/staff/duties':'/organizer'}>
-                  {session.user.role==='STAFF'?'My duties':'Organizer workspace'} <ArrowUpRight className="pic" aria-hidden />
+                <a className="action" href={session.user.role === 'STAFF' ? '/staff/duties' : '/organizer'}>
+                  {session.user.role === 'STAFF' ? 'My duties' : 'Organizer workspace'}{' '}
+                  <ArrowUpRight className="pic" aria-hidden />
                 </a>
               ) : (
                 <a className="action" href={organizer ? '/events/new' : '/login?callbackUrl=/events/new'}>

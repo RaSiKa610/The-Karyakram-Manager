@@ -5,6 +5,7 @@ import { authOptions } from '@/lib/auth';
 import { isOrganizer } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 import { venueInstant } from '@/lib/time';
+import { features } from '@/lib/features';
 import { CoverError, prepareCover, readCreation } from '@/lib/coverUpload';
 
 const text = z.string().trim().min(1).max(300);
@@ -14,6 +15,10 @@ const eventInput = z.object({
   category: text,
   venueName: text,
   venueAddress: text,
+  city: z.string().trim().max(100).optional(),
+  online: z.boolean().optional(),
+  accessFeatures: z.array(z.enum(features)).max(features.length).optional(),
+  unavailable: z.array(z.enum(features)).max(features.length).optional(),
   latitude: z.number().min(-90).max(90).nullish(),
   longitude: z.number().min(-180).max(180).nullish(),
   date: text,
@@ -42,6 +47,15 @@ export async function POST(req: Request) {
         { status: 400 },
       );
     const { date, startTime, endTime, zones, ...data } = parsed.data;
+    if (
+      (data.latitude == null) !== (data.longitude == null) ||
+      data.unavailable?.some((x) => data.accessFeatures?.includes(x))
+    ) {
+      return NextResponse.json(
+        { error: 'Check the venue coordinates and accessibility information.' },
+        { status: 400 },
+      );
+    }
     const start = venueInstant(date + 'T' + startTime, data.timeZone);
     const end = venueInstant(date + 'T' + endTime, data.timeZone);
     if (!start || !end || end <= start || end.getTime() <= Date.now()) {

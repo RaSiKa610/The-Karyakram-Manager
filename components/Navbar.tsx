@@ -14,7 +14,7 @@ function listenTheme(callback: () => void) {
 
 export default function Navbar() {
   const pathname = usePathname();
-  return ['/', '/login', '/register', '/forgot-password','/organizer'].includes(pathname) ? null : <WorkspaceNavbar />;
+  return ['/', '/events', '/login', '/register', '/forgot-password','/organizer'].includes(pathname) ? null : <WorkspaceNavbar />;
 }
 
 function WorkspaceNavbar() {

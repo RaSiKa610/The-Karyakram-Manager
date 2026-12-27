@@ -115,6 +115,20 @@ test('local event lifecycle', async (t) => {
   };
   const event = await create(host, input);
   const eventId = event.id;
+  await t.test('discovery keeps saved collections private and validates organizer details', async () => {
+    const selection = { id: eventId, collections: ['My weekend'], remind: true };
+    assert.equal((await fetch(origin+'/api/saved',{method:'POST'})).status,401);
+    assert.equal((await guest.post('/api/saved',selection)).status,204);
+    assert.equal((await guest.post('/api/saved',selection)).status,204);
+    assert.equal(await db.savedEvent.count({where:{userId:guest.id,eventId}}),1);
+    const mine = await (await guest.get('/events?saved=1')).text();
+    assert.ok(mine.includes('My weekend') && mine.includes(event.name));
+    assert.ok(!(await (await host.get('/events?saved=1')).text()).includes('My weekend'));
+    assert.equal((await guest.post('/api/saved',{id:eventId,remove:true})).status,204);
+    assert.equal(await db.savedEvent.count({where:{userId:guest.id,eventId}}),0);
+    assert.equal((await host.post(events,{...input,latitude:18})).status,400);
+    assert.equal((await host.post(events,{...input,accessFeatures:['Live captions'],unavailable:['Live captions']})).status,400);
+  });
   await t.test('organizer intent only permits private drafts until profile submission', async () => {
     const owner = await signIn('attendee', accounts[0]);
     const data = {
@@ -131,6 +145,7 @@ test('local event lifecycle', async (t) => {
     const draftResult = await owner.post(events + '?draft=1', input);
     assert.equal(draftResult.status, 201);
     const { event: draft } = await draftResult.json();
+    assert.equal((await guest.post('/api/saved',{id:draft.id})).status,404);
     assert.equal(draft.status, 'DRAFT');
     assert.equal((await guest.get('/api/events/' + draft.id)).status, 404);
     const publish = { action: 'publish', eventId: draft.id };
