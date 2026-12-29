@@ -77,7 +77,7 @@ export async function upcomingEvents(savedIds: string[] = []) {
       accessFeatures: true,
       unavailable: true,
       description: true,
-      creator: { select: { organizer: { select: { name: true, status: true } } } },
+      organization: { select: { name: true, status: true } },
       zones: {
         where: { OR: [{ isAccessible: true }, { type: 'ACCESSIBLE' }] },
         select: { id: true },
@@ -103,7 +103,7 @@ export async function upcomingEvents(savedIds: string[] = []) {
         ? parts[0]
         : undefined);
     const location = e.online ? 'Online' : city || e.venueName;
-    const profile = e.creator.organizer;
+    const profile = e.organization;
     const access = new Set(e.accessFeatures);
     if (e.zones.length && !e.unavailable.includes('Accessible seating')) access.add('Accessible seating');
     if (e.online) access.add('Online participation');

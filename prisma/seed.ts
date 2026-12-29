@@ -167,6 +167,19 @@ async function seed() {
         tx.user.create({
           data: {
             role,
+            ...(['HOST', 'ADMIN'].includes(role)
+              ? {
+                  organizer: {
+                    create: {
+                      name: role === 'ADMIN' ? 'Karyakram Demo' : 'Host Demo',
+                      kind: 'Individual',
+                      city: 'Pune',
+                      description: 'Local demo',
+                      status: 'ACTIVE',
+                    },
+                  },
+                }
+              : {}),
             firstName: role.charAt(0) + role.slice(1).toLowerCase(),
             lastName: 'Demo',
             email: role.toLowerCase() + '@example.test',
@@ -176,9 +189,11 @@ async function seed() {
       ),
     );
     const day = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const workspace = await tx.organization.findUniqueOrThrow({ where: { userId: admin.id } });
     await tx.event.create({
       data: {
         name: 'Campus Tech Fest',
+        organizationId: workspace.id,
         category: 'CONFERENCES',
         creatorId: admin.id,
         venueName: 'College Auditorium',
@@ -211,6 +226,7 @@ async function seed() {
   // Add the gallery once to new and existing local demos without changing prior bookings.
   const admin = await prisma.user.findUnique({ where: { email: 'admin@example.test' } });
   if (admin?.role !== 'ADMIN') return;
+  const workspace = await prisma.organization.findUniqueOrThrow({ where: { userId: admin.id } });
   const timeZone = 'Asia/Kolkata';
   // This local sample illustrates a custom poster alongside the default wallpapers.
   const musicId = 'local-demo-concerts-pune';
@@ -250,6 +266,7 @@ async function seed() {
           startTime: fromZonedTime(date + 'T' + start, timeZone),
           endTime: fromZonedTime(date + 'T' + end, timeZone),
           creatorId: admin.id,
+          organizationId: workspace.id,
           totalCapacity: 200,
           zones: { create: [{ name: 'Main area', capacity: 200, type: 'STANDING' }] },
         },

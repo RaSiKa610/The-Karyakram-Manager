@@ -1,3 +1,4 @@
+import { audience } from '@/lib/organizations/policy';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
 import { authOptions } from '@/lib/auth';
@@ -13,19 +14,20 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    const userId = (session.user as any).id;
-
-    const dispatches = await prisma.broadcast.findMany({
+    const userId = session.user.id;
+    const confirmations = await prisma.registration.findMany({
       where: {
-        event: {
-          OR: [
-            { registrations: { some: { userId, status: 'APPROVED' } } },
-            ...(session.user.role === 'STAFF'
-              ? [{ staffAssignments: { some: { staffId: userId, status: 'ACCEPTED' } } }]
-              : []),
-          ],
-        },
+        userId,
+        event: { status: { notIn: ['CANCELLED', 'DRAFT'] } },
+        status: 'APPROVED',
+        confirmationReadyAt: { not: null },
       },
+      select: { id: true, event: { select: { name: true } } },
+      orderBy: { confirmationReadyAt: 'desc' },
+      take: 10,
+    });
+    const dispatches = await prisma.broadcast.findMany({
+      where: { event: audience(userId) },
       include: {
         event: {
           select: { name: true },
@@ -36,7 +38,7 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json({ dispatches });
+    return NextResponse.json({ dispatches, confirmations });
   } catch (error) {
     console.error('Error fetching royal inbox:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });

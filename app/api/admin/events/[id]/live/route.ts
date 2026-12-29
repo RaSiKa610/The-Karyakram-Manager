@@ -31,5 +31,9 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   });
   if (!result) return NextResponse.json({ error: 'Event not found' }, { status: 404 });
   const { zones, _count, ...event } = result;
-  return NextResponse.json({ event: { ...event, checkedIn: _count.checkIns }, zones } satisfies LiveEvent);
+  return NextResponse.json({
+    canManage: !scope.id,
+    event: { ...event, checkedIn: _count.checkIns },
+    zones,
+  } satisfies LiveEvent);
 }

@@ -8,9 +8,14 @@
     "start": "next start",
     "lint": "eslint app components lib types prisma",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
+    "db:migrate": "node scripts/maintenance.mjs migrate",
+    "db:backup": "node scripts/maintenance.mjs backup",
+    "db:verify": "node scripts/maintenance.mjs verify",
+    "db:restore": "node scripts/maintenance.mjs restore",
+    "test:reliability": "node scripts/local.mjs --reliability",
     "db:seed": "ts-node --project tsconfig.seed.json prisma/seed.ts",
     "db:studio": "prisma studio",
+    "jobs": "ts-node --project tsconfig.seed.json scripts/worker.ts",
     "typecheck": "tsc --noEmit",
     "local": "node scripts/local.mjs",
     "test:local": "node scripts/local.mjs --test"
@@ -43,6 +48,7 @@
     "embedded-postgres": "19.0.0-beta.20",
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
+    "pg": "^8.23.1",
     "prisma": "^5.22.0",
     "ts-node": "^10.9.2",
     "typescript": "^5"

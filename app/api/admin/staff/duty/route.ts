@@ -1,5 +1,6 @@
 import { venueInstant } from '@/lib/time';
 import { canManage } from '@/lib/access';
+import { managedEvents } from '@/lib/organizations/policy';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth/next';
@@ -10,11 +11,6 @@ export async function POST(req: Request) {
   try {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
 
     const { assignmentId, zoneId, taskName, startTime, endTime, notes } = await req.json();
 
@@ -29,7 +25,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: 'Invalid fields' }, { status: 400 });
     // Verify assignment is ACCEPTED
     const assignment = await prisma.staffAssignment.findUnique({
-      where: { id: assignmentId, ...(userRole === 'HOST' ? {event:{creatorId:session.user.id}} : {}) },
+      where: { id: assignmentId, event: managedEvents(session.user) },
       include: { event: { select: { startTime: true, endTime: true, timeZone: true } } },
     });
 
@@ -65,6 +61,7 @@ export async function POST(req: Request) {
 
     const duty = await prisma.staffDuty.create({
       data: {
+        eventId,
         assignmentId,
         zoneId,
         taskName,

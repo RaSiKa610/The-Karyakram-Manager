@@ -174,12 +174,13 @@ export default function Forms({
     const u = (await getSession())?.user;
     const callback = returnPath();
     let dest = callback;
-    const pending = u?.role === 'ATTENDEE' && u?.intent !== 'ATTEND';
+    const pending = !u?.hasWorkspace && u?.role !== 'ADMIN' && u?.intent !== 'ATTEND';
     if (callback === '/events' || callback === '/' || callback === '/events/new') {
       if (pending) dest = '/organizer';
-      else if (callback === '/events/new' && u?.role === 'ATTENDEE') dest = '/organizer';
-      else if (callback === '/events' && u?.role === 'STAFF') dest = '/alerts';
-      else if (callback === '/events' && (u?.role === 'HOST' || u?.role === 'ADMIN'))
+      else if (callback === '/events/new' && !u?.hasWorkspace && u?.role !== 'ADMIN') dest = '/organizer';
+      else if (callback === '/events' && !u?.hasWorkspace && (u?.hasDuties || u?.role === 'STAFF'))
+        dest = '/alerts';
+      else if (callback === '/events' && (u?.hasWorkspace || u?.role === 'ADMIN'))
         dest = u.intent === 'BOTH' ? '/organizer' : '/dashboard';
     }
     if (registration) {

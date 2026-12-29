@@ -14,7 +14,11 @@ function listenTheme(callback: () => void) {
 
 export default function Navbar() {
   const pathname = usePathname();
-  return ['/', '/events', '/login', '/register', '/forgot-password','/organizer'].includes(pathname) ? null : <WorkspaceNavbar />;
+  return ['/', '/events', '/login', '/register', '/forgot-password', '/organizer'].includes(
+    pathname,
+  ) ? null : (
+    <WorkspaceNavbar />
+  );
 }
 
 function WorkspaceNavbar() {
@@ -89,15 +93,15 @@ function WorkspaceNavbar() {
               <Link href="/alerts" className={styles.link}>
                 Alerts
               </Link>
-              {session.user.role !== 'STAFF' && <Link href="/organizer" className={styles.link}>
-                {session.user.role==='ADMIN'?'Reviews':session.user.intent==='ATTEND'&&session.user.role==='ATTENDEE'?'Organize':'Workspace'}
-              </Link>}
-              {(session.user as any)?.role === 'STAFF' && (
+              <Link href="/organizer" className={styles.link}>
+                {session.user.role === 'ADMIN' ? 'Reviews' : 'Workspace'}
+              </Link>
+              {(session.user.hasDuties || session.user.role === 'STAFF') && (
                 <Link href="/staff/duties" className={styles.link}>
                   My Duties
                 </Link>
               )}
-              {(session.user as any)?.role === 'ADMIN' || (session.user as any)?.role === 'HOST' ? (
+              {session.user.role === 'ADMIN' || session.user.hasWorkspace ? (
                 <Link
                   href="/dashboard"
                   className={styles.link}

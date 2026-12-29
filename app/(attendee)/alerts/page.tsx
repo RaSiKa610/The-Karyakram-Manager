@@ -9,6 +9,7 @@ import Link from 'next/link';
 export default function AlertsInbox() {
   const { data: session, status } = useSession();
   const router = useRouter();
+  const [confirmations, setConfirmations] = useState<{ id: string; event: { name: string } }[]>([]);
   const [dispatches, setDispatches] = useState<any[]>([]);
   const [invitations, setInvitations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -23,12 +24,13 @@ export default function AlertsInbox() {
       try {
         const [alertRes, inviteRes] = await Promise.all([
           fetch('/api/user/alerts'),
-          ['STAFF','ATTENDEE'].includes(session?.user.role||'') ? fetch('/api/staff/respond') : null,
+          fetch('/api/staff/respond'),
         ]);
 
         if (alertRes.ok) {
           const data = await alertRes.json();
           setDispatches(data.dispatches);
+          setConfirmations(data.confirmations || []);
         }
 
         if (inviteRes?.ok) {
@@ -120,7 +122,10 @@ export default function AlertsInbox() {
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ assignmentId: invite.id, status: 'ACCEPTED' }),
                       });
-                      if (res.ok) router.refresh();
+                      if (res.ok) {
+                        setInvitations((list) => list.filter((item) => item.id !== invite.id));
+                        router.refresh();
+                      }
                       // Re-fetch logic
                       window.location.reload();
                     }}
@@ -150,6 +155,16 @@ export default function AlertsInbox() {
         </section>
       )}
 
+      {confirmations.length > 0 && (
+        <section aria-label="Confirmed bookings">
+          <h2>Confirmed bookings</h2>
+          {confirmations.map((c) => (
+            <p key={c.id}>
+              {c.event.name} · <a href="/tickets">View tickets</a>
+            </p>
+          ))}
+        </section>
+      )}
       {dispatches.length === 0 ? (
         <div className="glass-card" style={{ padding: '4rem', textAlign: 'center' }}>
           <div style={{ fontSize: '4rem', marginBottom: '1.5rem', opacity: 0.3 }}>📬</div>

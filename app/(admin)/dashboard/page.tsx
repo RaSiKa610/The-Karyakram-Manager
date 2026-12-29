@@ -1,12 +1,15 @@
+import { managedEvents, availableWorkspaces } from '@/lib/organizations/policy';
 import { requireOrganizer } from '@/lib/access';
 import { eventDate } from '@/lib/time';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 
-export default async function DashboardPage() {
+export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ org?: string }> }) {
   const session = await requireOrganizer();
-  const userRole = session.user.role;
-  const where = {status:{not:'DRAFT'}, ...(userRole === 'ADMIN' ? {} : { creatorId: session.user.id })};
+  const spaces = await availableWorkspaces(session.user.id);
+  const { org } = await searchParams;
+  const selected = spaces.find((s) => s.id === org);
+  const where = { ...managedEvents(session.user), ...(selected ? { organizationId: selected.id } : {}) };
   const [myEventsCount, totalAttendees, upcoming, recentEvents] = await Promise.all([
     prisma.event.count({ where }),
     prisma.registration.count({ where: { event: where, status: 'APPROVED' } }),
@@ -32,14 +35,30 @@ export default async function DashboardPage() {
             Here&apos;s an overview of your karyakrams and metrics.
           </p>
         </div>
-        {userRole !== 'STAFF' && (
-          <Link href="/events/new" className="btn btn-primary">
-            + New Event
-          </Link>
-        )}
+        <Link href={selected ? `/events/new?org=${selected.id}` : '/events/new'} className="btn btn-primary">
+          + New Event
+        </Link>
       </header>
 
-      {/* Stats Grid */}
+      {spaces.length > 1 && (
+        <nav
+          aria-label="Choose workspace"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 16, marginBottom: 20 }}
+        >
+          <Link href="/dashboard" aria-current={!selected ? 'page' : undefined}>
+            All workspaces
+          </Link>
+          {spaces.map((s) => (
+            <Link
+              key={s.id}
+              href={'/dashboard?org=' + s.id}
+              aria-current={selected?.id === s.id ? 'page' : undefined}
+            >
+              {s.name}
+            </Link>
+          ))}
+        </nav>
+      )}
       <div
         style={{
           display: 'grid',
@@ -86,17 +105,15 @@ export default async function DashboardPage() {
             <span style={{ fontSize: '3rem', display: 'block', marginBottom: '1rem', opacity: 0.5 }}>📂</span>
             <h3 style={{ fontSize: '1.2rem', marginBottom: '0.5rem' }}>No events yet</h3>
             <p style={{ color: 'var(--text-secondary)', marginBottom: '1.5rem' }}>
-              {userRole === 'STAFF' ? 'No royal duties assigned yet.' : "You haven't created any karyakrams."}
+              No events in this workspace yet.
             </p>
-            {userRole !== 'STAFF' && (
-              <Link
-                href="/events/new"
-                className="btn btn-primary"
-                style={{ padding: '0.5rem 1.5rem', fontSize: '0.9rem' }}
-              >
-                Create your first event
-              </Link>
-            )}
+            <Link
+              href={selected ? `/events/new?org=${selected.id}` : '/events/new'}
+              className="btn btn-primary"
+              style={{ padding: '0.5rem 1.5rem', fontSize: '0.9rem' }}
+            >
+              Create your first event
+            </Link>
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>

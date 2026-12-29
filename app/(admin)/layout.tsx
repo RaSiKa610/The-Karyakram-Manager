@@ -11,15 +11,10 @@ export default async function AdminLayout({ children }: { children: React.ReactN
     redirect('/login');
   }
 
-  // Define allowed roles for the admin dashboard
-  const userRole = (session.user as any)?.role;
-  const allowedRoles = ['ADMIN', 'HOST', 'STAFF'];
-
-  if (!allowedRoles.includes(userRole)) {
-    // If attendee tries to access admin panel, kick them back to normal event page
-    redirect('/events');
-  }
-
+  const { hasDuties, hasWorkspace, role } = session.user;
+  const manage = role === 'ADMIN' || hasWorkspace;
+  if (!manage && !hasDuties && role !== 'STAFF') redirect('/events');
+  const userRole = role === 'ADMIN' ? 'Administrator' : manage ? 'Organizer' : 'Staff';
   return (
     <div className={styles.layout}>
       {/* Sidebar */}
@@ -38,12 +33,20 @@ export default async function AdminLayout({ children }: { children: React.ReactN
           </p>
         </div>
         <nav className={styles.nav}>
-          {userRole === 'STAFF' ? (
+          {!manage ? (
             <Link href="/staff/duties" className={styles.navLink}>
               My Duties
             </Link>
           ) : (
             <>
+              <Link href="/organizer" className={styles.navLink}>
+                Workspaces
+              </Link>
+              {hasDuties && (
+                <Link href="/staff/duties" className={styles.navLink}>
+                  My duties
+                </Link>
+              )}
               <Link href="/dashboard" className={styles.navLink}>
                 <span>📊</span> Dashboard
               </Link>

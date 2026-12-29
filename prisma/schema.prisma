@@ -13,80 +13,127 @@ generator client {
 // ==========================================
 
 model User {
-  id               String   @id @default(uuid()) @map("user_id")
-  email            String   @unique
-  phone            String?  @unique
-  passwordHash     String   @map("password_hash")
-  sessionVersion   Int      @default(0)
-  emailVerifiedAt  DateTime?
-  intent           String   @default("ATTEND")
-  organizer        OrganizerProfile?
-  firstName        String   @map("first_name")
-  lastName         String   @map("last_name")
-  profilePictureUrl String? @map("profile_picture_url")
-  role             String   @default("ATTENDEE") // ATTENDEE, STAFF, ADMIN, HOST, RESPONDER
-  
+  id                String               @id @default(uuid()) @map("user_id")
+  email             String               @unique
+  phone             String?              @unique
+  passwordHash      String               @map("password_hash")
+  sessionVersion    Int                  @default(0)
+  emailVerifiedAt   DateTime?
+  intent            String               @default("ATTEND")
+  organizer         Organization?
+  memberships       OrganizationMember[]
+  firstName         String               @map("first_name")
+  lastName          String               @map("last_name")
+  profilePictureUrl String?              @map("profile_picture_url")
+  role              String               @default("ATTENDEE") // ATTENDEE, STAFF, ADMIN, HOST, RESPONDER
+
   // Accessibility & Medical
   accessibilityLanguage String? @map("accessibility_language")
   emergencyContactName  String? @map("emergency_contact_name")
   emergencyContactPhone String? @map("emergency_contact_phone")
   medicalAllergies      String? @map("medical_allergies")
   medicalMedications    String? @map("medical_medications")
-  
+
   // Communication Prefs
   pushPref  Boolean @default(true) @map("communication_preference_push")
   smsPref   Boolean @default(false) @map("communication_preference_sms")
   emailPref Boolean @default(true) @map("communication_preference_email")
-  
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
-  preferences    UserPreference?
-  savedEvents    SavedEvent[]
-  createdEvents  Event[]         @relation("CreatedEvents")
-  registrations  Registration[]
-  checkIns       CheckIn[]
+  preferences      UserPreference?
+  savedEvents      SavedEvent[]
+  createdEvents    Event[]           @relation("CreatedEvents")
+  registrations    Registration[]
+  checkIns         CheckIn[]
   staffAssignments StaffAssignment[]
 }
 
-model OrganizerProfile {
-  userId      String @id
-  user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  name        String
+// Preserve the original profile key, but reference the stable workspace id on events.
+model Organization {
+  userId       String               @id
+  id           String               @unique @default(uuid())
+  user         User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name         String
+  kind         String
+  city         String
+  description  String
+  website      String?
+  status       String               @default("PENDING")
+  reviewReason String?
+  members      OrganizationMember[]
+  events       Event[]
+
+  @@index([status])
+  @@map("OrganizerProfile")
+}
+
+enum WorkspaceRole {
+  MANAGER
+  EDITOR
+}
+
+enum MembershipStatus {
+  PENDING
+  ACTIVE
+  DECLINED
+  REVOKED
+}
+
+model OrganizationMember {
+  organizationId String
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role           WorkspaceRole
+  status         MembershipStatus @default(PENDING)
+
+  @@id([organizationId, userId])
+  @@index([userId, status])
+}
+
+// In-process workers deliver internal events after the booking transaction commits.
+model OutboxJob {
+  id          String    @id @default(uuid())
   kind        String
-  city        String
-  description String
-  website     String?
-  status      String @default("PENDING")
+  payload     Json      @db.JsonB
+  dedupeKey   String    @unique
+  attempts    Int       @default(0)
+  runAt       DateTime  @default(now())
+  completedAt DateTime?
+  failedAt    DateTime?
+  createdAt   DateTime  @default(now())
 }
 
 model AuthChallenge {
-  key        String @id
-  email      String
-  digest     String
-  attempts   Int @default(0)
-  issuedAt   DateTime @default(now())
-  expiresAt  DateTime
+  key       String   @id
+  email     String
+  digest    String
+  attempts  Int      @default(0)
+  issuedAt  DateTime @default(now())
+  expiresAt DateTime
+
   @@index([expiresAt])
 }
 
 model AuthLimit {
-  key       String @id
-  count     Int @default(1)
-  until     DateTime
+  key   String   @id
+  count Int      @default(1)
+  until DateTime
 }
 
 model UserPreference {
-  id                   String   @id @default(uuid()) @map("preference_id")
-  userId               String   @unique @map("user_id")
-  user                 User     @relation(fields: [userId], references: [id])
-  theme                String   @default("AUTO") // LIGHT, DARK, AUTO
-  fontSize             String   @default("medium") @map("font_size")
-  colorContrast        String   @default("normal") @map("color_contrast")
-  language             String   @default("en")
-  notificationFreq     String   @default("ALWAYS") @map("notification_frequency")
-  updatedAt            DateTime @updatedAt @map("updated_at")
+  id               String   @id @default(uuid()) @map("preference_id")
+  userId           String   @unique @map("user_id")
+  user             User     @relation(fields: [userId], references: [id])
+  theme            String   @default("AUTO") // LIGHT, DARK, AUTO
+  fontSize         String   @default("medium") @map("font_size")
+  colorContrast    String   @default("normal") @map("color_contrast")
+  language         String   @default("en")
+  notificationFreq String   @default("ALWAYS") @map("notification_frequency")
+  updatedAt        DateTime @updatedAt @map("updated_at")
 }
 
 // ==========================================
@@ -94,48 +141,53 @@ model UserPreference {
 // ==========================================
 
 model Event {
-  id               String   @id @default(uuid()) @map("event_id")
-  name             String   @map("event_name")
-  description      String?  @map("event_description")
-  category         String   @map("event_category") // SPORTS, CONCERTS, CONFERENCES
-  venueName        String   @map("venue_name")
-  venueAddress     String   @map("venue_address")
-  city             String?
-  accessFeatures   String[] @default([])
-  unavailable      String[] @default([])
-  online           Boolean @default(false)
-  bookmarks        SavedEvent[]
-  latitude         Float?
-  longitude        Float?
+  organizationId String       @map("organization_id")
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  id             String       @id @default(uuid()) @map("event_id")
+  name           String       @map("event_name")
+  description    String?      @map("event_description")
+  category       String       @map("event_category") // SPORTS, CONCERTS, CONFERENCES
+  venueName      String       @map("venue_name")
+  venueAddress   String       @map("venue_address")
+  city           String?
+  accessFeatures String[]     @default([])
+  unavailable    String[]     @default([])
+  online         Boolean      @default(false)
+  bookmarks      SavedEvent[]
+  latitude       Float?
+  longitude      Float?
 
-  date             DateTime @map("event_date")
-  timeZone         String   @default("UTC") @map("time_zone")
-  startTime        DateTime @map("event_start_time")
-  endTime          DateTime @map("event_end_time")
-  totalCapacity    Int      @map("total_capacity")
-  currentAttendance Int     @default(0) @map("current_attendance")
-  status           String   @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
-  bannerImageUrl   String?  @map("banner_image_url")
-  coverX           Int      @default(50) @map("cover_x")
-  coverY           Int      @default(50) @map("cover_y")
-  coverZoom        Int      @default(100) @map("cover_zoom")
-  coverShade       Int      @default(0) @map("cover_shade")
-  upload           EventCover?
-  
-  creatorId        String   @map("created_by")
-  creator          User     @relation("CreatedEvents", fields: [creatorId], references: [id])
-  
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  date              DateTime    @map("event_date")
+  timeZone          String      @default("UTC") @map("time_zone")
+  startTime         DateTime    @map("event_start_time")
+  endTime           DateTime    @map("event_end_time")
+  totalCapacity     Int         @map("total_capacity")
+  currentAttendance Int         @default(0) @map("current_attendance")
+  status            String      @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
+  bannerImageUrl    String?     @map("banner_image_url")
+  coverX            Int         @default(50) @map("cover_x")
+  coverY            Int         @default(50) @map("cover_y")
+  coverZoom         Int         @default(100) @map("cover_zoom")
+  coverShade        Int         @default(0) @map("cover_shade")
+  upload            EventCover?
+
+  creatorId String @map("created_by")
+  creator   User   @relation("CreatedEvents", fields: [creatorId], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
-  zones          EventZone[]
-  schedules      EventSchedule[]
-  ticketTypes    TicketType[]
-  registrations  Registration[]
-  checkIns       CheckIn[]
-  broadcasts     Broadcast[]
+  zones            EventZone[]
+  schedules        EventSchedule[]
+  ticketTypes      TicketType[]
+  registrations    Registration[]
+  checkIns         CheckIn[]
+  broadcasts       Broadcast[]
   staffAssignments StaffAssignment[]
+
+  @@index([organizationId, status, createdAt])
+  @@index([status, startTime, id])
 }
 
 // Keep image bytes out of regular event and ticket queries.
@@ -148,14 +200,15 @@ model EventCover {
 }
 
 model SavedEvent {
-  userId String
-  eventId String
-  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
-  event Event @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  userId      String
+  eventId     String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  event       Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
   collections String[] @default([])
-  remind Boolean @default(false)
+  remind      Boolean  @default(false)
   startAtSave DateTime
-  @@id([userId,eventId])
+
+  @@id([userId, eventId])
   @@index([eventId])
 }
 
@@ -170,8 +223,10 @@ model EventZone {
   isAccessible     Boolean  @default(false) @map("is_accessible")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
-  checkIns         CheckIn[]
-  staffDuties      StaffDuty[]
+  checkIns    CheckIn[]
+  staffDuties StaffDuty[]
+
+  @@unique([eventId, id])
 }
 
 model EventSchedule {
@@ -190,35 +245,41 @@ model EventSchedule {
 // ==========================================
 
 model TicketType {
-  id                String   @id @default(uuid()) @map("ticket_type_id")
-  eventId           String   @map("event_id")
-  event             Event    @relation(fields: [eventId], references: [id])
-  typeName          String   @map("type_name")
+  id                String  @id @default(uuid()) @map("ticket_type_id")
+  eventId           String  @map("event_id")
+  event             Event   @relation(fields: [eventId], references: [id])
+  typeName          String  @map("type_name")
   price             Float
-  quantityAvailable Int      @map("quantity_available")
-  quantitySold      Int      @default(0) @map("quantity_sold")
+  quantityAvailable Int     @map("quantity_available")
+  quantitySold      Int     @default(0) @map("quantity_sold")
   description       String?
 }
 
 model Registration {
-  id               String   @id @default(uuid()) @map("registration_id")
-  userId           String   @map("user_id")
-  user             User     @relation(fields: [userId], references: [id])
-  eventId          String   @map("event_id")
-  event            Event    @relation(fields: [eventId], references: [id])
-  ticketType       String   @map("ticket_type") // VIP, GENERAL, STANDING, ACCESSIBLE
-  quantity         Int      @default(1)
-  totalPrice       Float    @map("total_price")
-  status           String   @default("PENDING") // PENDING, APPROVED, REJECTED, WAITLISTED, CANCELLED
-  seatZone         String?  @map("seat_zone")
-  seatNumber       String?  @map("seat_number")
-  qrCodeUrl        String?  @map("qr_code_url")
-  registrationDate DateTime @default(now()) @map("registration_date")
-  approvalDate     DateTime? @map("approval_date")
-  createdAt        DateTime @default(now()) @map("created_at")
-  updatedAt        DateTime @updatedAt @map("updated_at")
+  confirmationReadyAt DateTime?
+  id                  String    @id @default(uuid()) @map("registration_id")
+  userId              String    @map("user_id")
+  user                User      @relation(fields: [userId], references: [id])
+  eventId             String    @map("event_id")
+  event               Event     @relation(fields: [eventId], references: [id])
+  ticketType          String    @map("ticket_type") // VIP, GENERAL, STANDING, ACCESSIBLE
+  quantity            Int       @default(1)
+  totalPrice          Float     @map("total_price")
+  status              String    @default("PENDING") // PENDING, APPROVED, REJECTED, WAITLISTED, CANCELLED
+  seatZone            String?   @map("seat_zone")
+  seatNumber          String?   @map("seat_number")
+  qrCodeUrl           String?   @map("qr_code_url")
+  registrationDate    DateTime  @default(now()) @map("registration_date")
+  approvalDate        DateTime? @map("approval_date")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  checkIns         CheckIn[]
+  checkIns CheckIn[]
+
+  @@unique([eventId, id, userId])
+  @@index([userId, status, registrationDate])
+  @@index([eventId, status, registrationDate])
+  @@index([eventId, qrCodeUrl])
 }
 
 // ==========================================
@@ -226,57 +287,67 @@ model Registration {
 // ==========================================
 
 model CheckIn {
-  id               String   @id @default(uuid()) @map("checkin_id")
-  registrationId   String   @map("registration_id")
-  registration     Registration @relation(fields: [registrationId], references: [id])
-  eventId          String   @map("event_id")
-  event            Event    @relation(fields: [eventId], references: [id])
-  userId           String   @map("user_id")
-  user             User     @relation(fields: [userId], references: [id])
-  timestamp        DateTime @default(now()) @map("checkin_timestamp")
-  gate             String?  @map("checkin_gate")
-  method           String   @default("QR_SCAN") @map("checkin_method") // QR_SCAN, MANUAL, BATCH
-  
-  zoneId           String?  @map("zone_id")
-  zone             EventZone? @relation(fields: [zoneId], references: [id])
+  id             String       @id @default(uuid()) @map("checkin_id")
+  registrationId String       @map("registration_id")
+  registration   Registration @relation(fields: [eventId, registrationId, userId], references: [eventId, id, userId], onUpdate: Restrict)
+  eventId        String       @map("event_id")
+  event          Event        @relation(fields: [eventId], references: [id])
+  userId         String       @map("user_id")
+  user           User         @relation(fields: [userId], references: [id])
+  timestamp      DateTime     @default(now()) @map("checkin_timestamp")
+  gate           String?      @map("checkin_gate")
+  method         String       @default("QR_SCAN") @map("checkin_method") // QR_SCAN, MANUAL, BATCH
+
+  zoneId String?    @map("zone_id")
+  zone   EventZone? @relation(fields: [eventId, zoneId], references: [eventId, id], onDelete: Restrict, onUpdate: Restrict)
+
+  @@index([registrationId])
+  @@index([eventId])
 }
 
 model Broadcast {
   id        String   @id @default(uuid())
   eventId   String   @map("event_id")
   event     Event    @relation(fields: [eventId], references: [id])
-  type      String   // INFO, URGENT, EMERGENCY
+  type      String // INFO, URGENT, EMERGENCY
   message   String
   createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([eventId, createdAt])
 }
 
 model StaffAssignment {
-  id               String   @id @default(uuid()) @map("assignment_id")
-  staffId          String   @map("user_id")
-  staff            User     @relation(fields: [staffId], references: [id])
-  eventId          String   @map("event_id")
-  event            Event    @relation(fields: [eventId], references: [id])
-  status           String   @default("PENDING") // PENDING, ACCEPTED, DECLINED
-  
-  invitedAt        DateTime @default(now()) @map("invited_at")
-  respondedAt      DateTime? @map("responded_at")
-  
-  duties           StaffDuty[]
+  id      String @id @default(uuid()) @map("assignment_id")
+  staffId String @map("user_id")
+  staff   User   @relation(fields: [staffId], references: [id])
+  eventId String @map("event_id")
+  event   Event  @relation(fields: [eventId], references: [id])
+  status  String @default("PENDING") // PENDING, ACCEPTED, DECLINED
+
+  invitedAt   DateTime  @default(now()) @map("invited_at")
+  respondedAt DateTime? @map("responded_at")
+
+  duties StaffDuty[]
 
   @@unique([staffId, eventId])
+  @@unique([eventId, id])
+  @@index([eventId, status])
 }
 
 model StaffDuty {
-  id               String   @id @default(uuid()) @map("duty_id")
-  assignmentId     String   @map("assignment_id")
-  assignment       StaffAssignment @relation(fields: [assignmentId], references: [id])
-  zoneId           String   @map("zone_id")
-  zone             EventZone @relation(fields: [zoneId], references: [id])
-  
-  taskName         String   @map("task_name")
-  startTime        DateTime @map("start_time")
-  endTime          DateTime @map("end_time")
-  notes            String?
-  
-  createdAt        DateTime @default(now()) @map("created_at")
+  eventId      String          @map("event_id")
+  id           String          @id @default(uuid()) @map("duty_id")
+  assignmentId String          @map("assignment_id")
+  assignment   StaffAssignment @relation(fields: [eventId, assignmentId], references: [eventId, id], onUpdate: Restrict)
+  zoneId       String          @map("zone_id")
+  zone         EventZone       @relation(fields: [eventId, zoneId], references: [eventId, id], onUpdate: Restrict)
+
+  taskName  String   @map("task_name")
+  startTime DateTime @map("start_time")
+  endTime   DateTime @map("end_time")
+  notes     String?
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([assignmentId, startTime])
 }

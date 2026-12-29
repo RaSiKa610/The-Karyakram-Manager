@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import CoverArt from '@/components/covers/CoverArt'
+import CoverArt from '@/components/covers/CoverArt';
 import { useSession } from 'next-auth/react';
 import { eventDate, eventTime } from '@/lib/time';
 import Link from 'next/link';
@@ -78,7 +78,7 @@ export default function EventDetailsPage() {
       </div>
     );
 
-  const isCreator = session?.user && (session.user as any).id === event.creatorId;
+  const showManagement = session?.user && event.canManage;
 
   return (
     <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 2rem 5rem 2rem' }}>
@@ -109,7 +109,7 @@ export default function EventDetailsPage() {
         {/* Left Side: Details */}
         <div>
           <header style={{ marginBottom: '2.5rem' }}>
-            <CoverArt event={event}/>
+            <CoverArt event={event} />
             <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem' }}>
               <span
                 style={{
@@ -306,7 +306,7 @@ export default function EventDetailsPage() {
                     : 'Login to Book'}
           </button>
 
-          {isCreator && (
+          {showManagement && (
             <Link
               href={`/events/manage/${id}`}
               className="btn btn-outline"

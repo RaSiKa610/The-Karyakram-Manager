@@ -12,7 +12,15 @@ const sections = [
   ['km-about', 'About Us'],
 ];
 
-export function HomeHeader({ role }: { role?: string }) {
+export function HomeHeader({
+  signedIn,
+  organizer,
+  duties,
+}: {
+  signedIn: boolean;
+  organizer: boolean;
+  duties: boolean;
+}) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
   const [active, setActive] = useState('km-top');
@@ -21,12 +29,11 @@ export function HomeHeader({ role }: { role?: string }) {
   useEffect(() => {
     if (open) header.current?.querySelector<HTMLAnchorElement>('nav a')?.focus({ preventScroll: true });
   }, [open]);
-  const [workspace, title] =
-    role === 'HOST' || role === 'ADMIN'
-      ? ['/dashboard', 'Dashboard']
-      : role === 'STAFF'
-        ? ['/staff/duties', 'My Duties']
-        : ['/tickets', 'My Tickets'];
+  const [workspace, title] = organizer
+    ? ['/dashboard', 'Dashboard']
+    : duties
+      ? ['/staff/duties', 'My Duties']
+      : ['/tickets', 'My Tickets'];
   useEffect(() => {
     const anchors = ['km-spot', 'km-about', 'km-how'].map((id) => document.getElementById(id));
     function scroll() {
@@ -86,16 +93,16 @@ export function HomeHeader({ role }: { role?: string }) {
                 {label}
               </a>
             ))}
-            <Link className="mobileOnly" href={role ? '/alerts' : '/register'}>
-              {role ? 'Alerts' : 'Get Started'}
+            <Link className="mobileOnly" href={signedIn ? '/alerts' : '/register'}>
+              {signedIn ? 'Alerts' : 'Get Started'}
             </Link>
           </nav>
           <div className="flex account">
-            <Link className="signin" href={role ? workspace : '/login?callbackUrl=/'}>
-              {role ? title : 'Sign In'}
+            <Link className="signin" href={signedIn ? workspace : '/login?callbackUrl=/'}>
+              {signedIn ? title : 'Sign In'}
             </Link>
-            <Link className="action" href={role ? '/alerts' : '/register'}>
-              {role ? 'Alerts' : 'Get Started'}
+            <Link className="action" href={signedIn ? '/alerts' : '/register'}>
+              {signedIn ? 'Alerts' : 'Get Started'}
             </Link>
             <button
               className="hamb"

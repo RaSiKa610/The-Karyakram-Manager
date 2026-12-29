@@ -15,9 +15,12 @@ export async function POST(req: Request) {
   if (!parsed.success)
     return NextResponse.json({ error: 'Select a zone and enter a ticket code.' }, { status: 400 });
   const { ticketCode, zoneId, eventId } = parsed.data;
-  const scope = await gateScope(session.user, eventId);
+  const scope = await gateScope(session.user, eventId, new Date());
   if (!scope || (scope.id && !scope.id.in.includes(zoneId)))
-    return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    return NextResponse.json(
+      { error: 'Check-in requires organizer access or an active shift in this zone.' },
+      { status: 403 },
+    );
   return prisma.$transaction(async (tx) => {
     // Lock the pass even when two different gates scan it simultaneously.
     await tx.$queryRaw`SELECT registration_id FROM "Registration" WHERE event_id = ${eventId} AND qr_code_url = ${ticketCode} FOR UPDATE`;

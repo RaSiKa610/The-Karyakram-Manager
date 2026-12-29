@@ -9,7 +9,8 @@ export async function GET() {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    if (session.user.role !== 'STAFF') return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    if (!session.user.hasDuties && session.user.role !== 'STAFF')
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     const userId = session.user.id;
 
     // Fetch duties for accepted events

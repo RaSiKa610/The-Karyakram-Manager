@@ -5,7 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import type { LiveEvent } from '@/types/live';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
-import {EditCover} from '@/components/covers/CoverPicker'
+import { EditCover } from '@/components/covers/CoverPicker';
 
 export default function EventManagementHub() {
   const { id } = useParams();
@@ -54,7 +54,7 @@ export default function EventManagementHub() {
         </p>
       </header>
 
-      <EditCover event={event}/>
+      <EditCover event={event} />
       {/* Royal Metrics Bar */}
       <div
         style={{
@@ -224,8 +224,7 @@ export default function EventManagementHub() {
           </div>
         </Link>
 
-        {/* Staff Orchestration Card - Hidden from STAFF */}
-        {(session?.user as any)?.role !== 'STAFF' && (
+        {(session?.user.hasWorkspace || session?.user.role === 'ADMIN') && (
           <Link href={`/events/manage/${id}/staff`} style={{ textDecoration: 'none' }}>
             <div
               className="glass-card"

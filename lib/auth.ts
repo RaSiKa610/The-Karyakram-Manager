@@ -79,6 +79,21 @@ export const authOptions: NextAuthOptions = {
     },
     async session({ session, token }) {
       if (session.user) {
+        // Snapshot for navigation only. Resource permissions are evaluated at the operation.
+        const actor = await prisma.user.findUniqueOrThrow({
+          where: { id: token.id },
+          select: {
+            organizer: { select: { status: true } },
+            memberships: {
+              where: { status: 'ACTIVE', role: 'MANAGER', organization: { status: 'ACTIVE' } },
+              take: 1,
+              select: { userId: true },
+            },
+            staffAssignments: { where: { status: 'ACCEPTED' }, select: { eventId: true }, take: 1 },
+          },
+        });
+        session.user.hasWorkspace = actor.organizer?.status === 'ACTIVE' || actor.memberships.length > 0;
+        session.user.hasDuties = actor.staffAssignments.length > 0;
         session.user.role = token.role;
         session.user.id = token.id;
         session.user.intent = token.intent;

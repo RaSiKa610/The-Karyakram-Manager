@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import type { OrganizerProfile } from '@prisma/client';
+import type { Organization } from '@prisma/client';
 import { Seal } from '@/components/auth/Choice';
 
 export default function Workspace({
@@ -11,20 +11,22 @@ export default function Workspace({
   intent,
   profile,
   drafts,
+  canDraft,
   queue,
 }: {
   role: string;
   intent: string;
-  profile: OrganizerProfile | null;
-  drafts: { id: string; name: string }[];
-  queue: OrganizerProfile[];
+  profile: Organization | null;
+  canDraft: boolean;
+  drafts: { id: string; name: string; workspace: string; canPublish: boolean }[];
+  queue: Organization[];
 }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [edit, setEdit] = useState(!profile);
-  const active = role === 'HOST',
+  const active = profile?.status === 'ACTIVE',
     admin = role === 'ADMIN';
   const held = profile?.status === 'REVIEW';
   async function save(data: object) {
@@ -60,12 +62,6 @@ export default function Workspace({
     const button = (e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;
     void save({ ...values, action: 'profile', submit: button?.value !== 'later' });
   }
-  if (role === 'STAFF')
-    return (
-      <Link href="/staff/duties" className="ka-cta">
-        Go to my duties
-      </Link>
-    );
   return (
     <div className="ka-shown" data-step="profile">
       <div className="kf-kicker">
@@ -83,12 +79,12 @@ export default function Workspace({
       </h2>
       <p>
         {admin
-          ? 'Review matching organizer names.'
+          ? 'Review organizer identity claims.'
           : active
             ? 'You can now publish events and invite staff.'
             : held
-              ? 'An administrator will check the matching organizer name. You can prepare private drafts in the meantime.'
-              : 'Your email is verified. Complete your profile to publish events, or save it and plan in private.'}
+              ? 'An administrator will review your profile. You can prepare private drafts in the meantime.'
+              : 'To publish under your own name, verify your email and complete your organizer profile.'}
       </p>
       {message && (
         <div className="kf-note kf-ok" role="status">
@@ -106,6 +102,7 @@ export default function Workspace({
           {queue.map((q) => (
             <div key={q.userId}>
               <h3>{q.name}</h3>
+              <p>{q.reviewReason}</p>
               <p>
                 {q.kind} · {q.city} · {q.description} {q.website}
               </p>
@@ -208,13 +205,15 @@ export default function Workspace({
           </>
         )
       )}
-      {!admin && intent !== 'ATTEND' && (
+      {canDraft && (
         <>
           <div className="kf-separator">private drafts</div>
           {drafts.map((d) => (
             <div key={d.id} className="kf-opt">
-              <b>{d.name}</b>
-              {active ? (
+              <b>
+                {d.name} · {d.workspace}
+              </b>
+              {d.canPublish ? (
                 <button
                   className="ka-link"
                   disabled={busy}

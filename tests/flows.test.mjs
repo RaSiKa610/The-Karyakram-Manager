@@ -60,7 +60,9 @@ async function signIn(role, email = role + '@example.test') {
 
 test('local event lifecycle', async (t) => {
   t.after(() => db.$disconnect());
-  const [admin, host, staff, guest] = await Promise.all(['admin', 'host', 'staff', 'attendee'].map((role) => signIn(role)));
+  const [admin, host, staff, guest] = await Promise.all(
+    ['admin', 'host', 'staff', 'attendee'].map((role) => signIn(role)),
+  );
   const date = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
   const input = {
     name: 'Integration ' + randomUUID(),
@@ -117,17 +119,26 @@ test('local event lifecycle', async (t) => {
   const eventId = event.id;
   await t.test('discovery keeps saved collections private and validates organizer details', async () => {
     const selection = { id: eventId, collections: ['My weekend'], remind: true };
-    assert.equal((await fetch(origin+'/api/saved',{method:'POST'})).status,401);
-    assert.equal((await guest.post('/api/saved',selection)).status,204);
-    assert.equal((await guest.post('/api/saved',selection)).status,204);
-    assert.equal(await db.savedEvent.count({where:{userId:guest.id,eventId}}),1);
+    assert.equal((await fetch(origin + '/api/saved', { method: 'POST' })).status, 401);
+    assert.equal((await guest.post('/api/saved', selection)).status, 204);
+    assert.equal((await guest.post('/api/saved', selection)).status, 204);
+    assert.equal(await db.savedEvent.count({ where: { userId: guest.id, eventId } }), 1);
     const mine = await (await guest.get('/events?saved=1')).text();
     assert.ok(mine.includes('My weekend') && mine.includes(event.name));
     assert.ok(!(await (await host.get('/events?saved=1')).text()).includes('My weekend'));
-    assert.equal((await guest.post('/api/saved',{id:eventId,remove:true})).status,204);
-    assert.equal(await db.savedEvent.count({where:{userId:guest.id,eventId}}),0);
-    assert.equal((await host.post(events,{...input,latitude:18})).status,400);
-    assert.equal((await host.post(events,{...input,accessFeatures:['Live captions'],unavailable:['Live captions']})).status,400);
+    assert.equal((await guest.post('/api/saved', { id: eventId, remove: true })).status, 204);
+    assert.equal(await db.savedEvent.count({ where: { userId: guest.id, eventId } }), 0);
+    assert.equal((await host.post(events, { ...input, latitude: 18 })).status, 400);
+    assert.equal(
+      (
+        await host.post(events, {
+          ...input,
+          accessFeatures: ['Live captions'],
+          unavailable: ['Live captions'],
+        })
+      ).status,
+      400,
+    );
   });
   await t.test('organizer intent only permits private drafts until profile submission', async () => {
     const owner = await signIn('attendee', accounts[0]);
@@ -145,8 +156,9 @@ test('local event lifecycle', async (t) => {
     const draftResult = await owner.post(events + '?draft=1', input);
     assert.equal(draftResult.status, 201);
     const { event: draft } = await draftResult.json();
-    assert.equal((await guest.post('/api/saved',{id:draft.id})).status,404);
+    assert.equal((await guest.post('/api/saved', { id: draft.id })).status, 404);
     assert.equal(draft.status, 'DRAFT');
+    assert.equal((await guest.post('/api/events/' + draft.id + '/book')).status, 404);
     assert.equal((await guest.get('/api/events/' + draft.id)).status, 404);
     const publish = { action: 'publish', eventId: draft.id };
     assert.equal((await owner.post('/api/organizer', publish)).status, 403);
@@ -155,6 +167,79 @@ test('local event lifecycle', async (t) => {
     await db.eventZone.deleteMany({ where: { eventId: draft.id } });
     await db.event.delete({ where: { id: draft.id } });
   });
+  await t.test(
+    'workspace invitations, draft-only editors, manager revocation and tenant isolation',
+    async () => {
+      const owner = await signIn('attendee', accounts[0]);
+      const member = await signIn('attendee', accounts[1]);
+      const org = await db.organization.findUniqueOrThrow({ where: { userId: owner.id } });
+      const workspace = '/api/workspaces';
+      const inviteMember = (role) => owner.post(workspace, { action: 'invite', role, email: accounts[1] });
+      const respond = () =>
+        member.post(workspace, { action: 'respond', organizationId: org.id, accept: true });
+      const revoke = () => owner.post(workspace, { action: 'revoke', userId: member.id });
+      const body = { ...input, name: 'Shared ' + randomUUID(), organizationId: org.id };
+      const prepare = () => member.post(events + '?draft=1', body);
+      assert.equal((await inviteMember('EDITOR')).status, 201);
+      assert.equal((await prepare()).status, 403);
+      assert.equal((await respond()).status, 200);
+      assert.equal((await respond()).status, 409);
+      assert.equal((await member.post(events, body)).status, 403);
+      const draft = await (await prepare()).json();
+      const publish = { action: 'publish', eventId: draft.event.id };
+      assert.equal((await member.post('/api/organizer', publish)).status, 403);
+      assert.equal((await owner.post('/api/organizer', publish)).status, 200);
+      assert.equal((await revoke()).status, 200);
+      assert.equal((await prepare()).status, 403);
+      assert.equal((await inviteMember('MANAGER')).status, 201);
+      assert.equal((await respond()).status, 200);
+      const shared = await create(member, body);
+      const path = events + '/' + shared.id + '/live';
+      assert.equal((await member.get(path)).status, 200);
+      assert.equal((await member.get(events + '/' + eventId + '/live')).status, 403);
+      assert.equal(
+        (await member.post('/api/admin/broadcast', { eventId: shared.id, type: 'INFO', message: 'Welcome' }))
+          .status,
+        200,
+      );
+      assert.equal((await revoke()).status, 200);
+      assert.equal((await member.get(path)).status, 403);
+      assert.equal((await owner.get(path)).status, 200);
+      const publicEvent = (await (await member.get('/api/events/' + shared.id)).json()).event;
+      assert.equal(publicEvent.canManage, false);
+      assert.equal(publicEvent.organizationId, undefined);
+      assert.equal(publicEvent.creatorId, undefined);
+      const res = await member.post('/api/organizer', {
+        action: 'profile',
+        intent: 'BOTH',
+        name: org.name.toUpperCase(),
+        kind: 'Individual',
+        city: 'Pune',
+        website: '',
+        description: 'Same display name',
+        submit: true,
+      });
+      assert.equal((await res.json()).status, 'REVIEW');
+      assert.equal((await member.post(events, input)).status, 403);
+      const review = { action: 'review', userId: member.id, approve: true };
+      assert.equal((await owner.post('/api/organizer', review)).status, 403);
+      assert.equal((await admin.post('/api/organizer', review)).status, 200);
+      assert.equal((await member.get(path)).status, 403);
+      assert.equal((await member.post(events, body)).status, 403);
+      const staffInvite = await host.post('/api/admin/staff/invite', { eventId, staffId: owner.id });
+      const assignmentId = (await staffInvite.json()).assignment.id;
+      assert.equal(
+        (await owner.post('/api/staff/respond', { assignmentId, status: 'ACCEPTED' })).status,
+        200,
+      );
+      const { user } = await (await owner.get('/api/auth/session')).json();
+      assert.equal(user.role, 'ATTENDEE');
+      assert.ok(user.hasDuties && user.hasWorkspace);
+      assert.equal((await owner.get(events + '/' + eventId + '/live')).status, 403);
+      assert.equal((await owner.get(path)).status, 200);
+      assert.equal((await owner.get('/organizer')).status, 200);
+    },
+  );
   await t.test('recovery codes are single use and invalidate existing sessions', async () => {
     const email = accounts[1],
       account = await signIn('attendee', email);
@@ -203,7 +288,7 @@ test('local event lifecycle', async (t) => {
   const zoneId = zones[0].id;
   const other = await create(admin, { ...input, totalCapacity: 1, zones: [input.zones[0]] });
   await t.test(
-    'event themes, creator-only changes, upload validation, thumbnails and replacement',
+    'event themes, workspace permissions, upload validation, thumbnails and replacement',
     async () => {
       const route = events + '/' + eventId + '/cover';
       function form(choice, file, event, coverZoom = 100) {
@@ -316,6 +401,66 @@ test('local event lifecycle', async (t) => {
       assert.equal((await snapshot(host)).event.checkedIn, 0);
     },
   );
+  await t.test('registration uniqueness and durable confirmation delivery', async () => {
+    const pass = await db.registration.findFirstOrThrow({ where: { userId: guest.id, eventId } });
+    const key = { dedupeKey: 'registration.confirmed:' + pass.id };
+    assert.equal(await db.outboxJob.count({ where: key }), 1);
+    await assert.rejects(
+      db.registration.create({
+        data: {
+          eventId,
+          userId: guest.id,
+          status: 'APPROVED',
+          qrCodeUrl: randomUUID(),
+          ticketType: 'GENERAL',
+          totalPrice: 0,
+        },
+      }),
+      { code: 'P2002' },
+    );
+    for (let i = 0; i < 50; i++) {
+      if ((await db.outboxJob.findUniqueOrThrow({ where: key })).completedAt) break;
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+    const job = await db.outboxJob.findUniqueOrThrow({ where: key });
+    assert.ok(job.completedAt);
+    assert.equal(job.attempts, 1);
+    const inbox = await (await guest.get('/api/user/alerts')).json();
+    assert.ok(inbox.confirmations.some((c) => c.id === pass.id));
+    assert.ok(!JSON.stringify(inbox.confirmations).includes(pass.qrCodeUrl));
+    assert.ok(
+      !(await (await host.get('/api/user/alerts')).json()).confirmations.some((c) => c.id === pass.id),
+    );
+  });
+  await t.test(
+    'invalid jobs are isolated and repeated delivery preserves the original confirmation',
+    async () => {
+      const reg = await db.registration.findFirstOrThrow({ where: { userId: guest.id, eventId } });
+      const job = await db.outboxJob.create({
+        data: {
+          dedupeKey: randomUUID(),
+          kind: 'registration.confirmed',
+          payload: { registrationId: reg.id, extra: true },
+        },
+      });
+      const key = { dedupeKey: 'registration.confirmed:' + reg.id };
+      await db.outboxJob.update({ where: key, data: { completedAt: null } });
+      for (let i = 0; i < 50; i++) {
+        if (
+          (await db.outboxJob.findUniqueOrThrow({ where: key })).completedAt &&
+          (await db.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).failedAt
+        )
+          break;
+        await new Promise((resolve) => setTimeout(resolve, 200));
+      }
+      assert.ok((await db.outboxJob.findUniqueOrThrow({ where: { id: job.id } })).failedAt);
+      assert.equal((await db.outboxJob.findUniqueOrThrow({ where: key })).attempts, 2);
+      assert.deepEqual(
+        (await db.registration.findUniqueOrThrow({ where: { id: reg.id } })).confirmationReadyAt,
+        reg.confirmationReadyAt,
+      );
+    },
+  );
   await t.test('announcements reach attendees and accepted staff', async () => {
     assert.equal((await host.post(broadcast, { eventId, type: 'INFO', message: 'Room change' })).status, 200);
     for (const actor of [guest, staff]) {
@@ -328,6 +473,14 @@ test('local event lifecycle', async (t) => {
     const ticketCode = wallet.registrations.find((r) => r.eventId === eventId).qrCodeUrl;
     const pass = { eventId, zoneId, ticketCode };
     assert.equal((await guest.post(scan, pass)).status, 403);
+    assert.equal((await staff.post(scan, pass)).status, 403);
+    // Advance this fixture to an active shift for the concurrent scan.
+    const starts = new Date(Date.now() - 60000);
+    await db.event.update({ where: { id: eventId }, data: { startTime: starts } });
+    await db.staffDuty.updateMany({
+      where: { eventId, assignment: { staffId: staff.id } },
+      data: { startTime: starts, endTime: new Date(Date.now() + 600000) },
+    });
     assert.equal((await staff.post(scan, { ...pass, zoneId: zones[1].id })).status, 403);
     const responses = await Promise.all([staff.post(scan, pass), host.post(scan, pass)]);
     assert.deepEqual(responses.map((x) => x.status).sort(), [200, 409]);

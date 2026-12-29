@@ -1,14 +1,14 @@
+import { managedEvents } from '@/lib/organizations/policy';
 import { requireOrganizer } from '@/lib/access';
 import { eventDate } from '@/lib/time';
 import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 
 export default async function ManageEventsPage() {
-  const {
-    user: { id: userId, role: userRole },
-  } = await requireOrganizer();
+  const { user } = await requireOrganizer();
   const events = await prisma.event.findMany({
-    where: {status:{not:'DRAFT'}, ...(userRole === 'ADMIN' ? {} : { creatorId: userId })},
+    where: managedEvents(user),
+    include: { organization: { select: { name: true } } },
     orderBy: { date: 'desc' },
   });
 
@@ -101,6 +101,8 @@ export default async function ManageEventsPage() {
                 <tr key={event.id} style={{ borderBottom: '1px solid var(--glass-border)' }}>
                   <td style={{ padding: '1.25rem 1.5rem', fontWeight: 500, color: 'var(--text-primary)' }}>
                     {event.name}
+                    <br />
+                    <small>{event.organization.name}</small>
                   </td>
                   <td style={{ padding: '1.25rem 1.5rem', color: 'var(--text-secondary)' }}>
                     {eventDate(event.startTime, event.timeZone)}

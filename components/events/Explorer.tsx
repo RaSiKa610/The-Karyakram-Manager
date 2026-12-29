@@ -148,9 +148,7 @@ export default function Explorer({ events, viewer, library }: Props) {
                   : '';
         return info ? [e.name + ' · ' + info] : [];
       }) || [];
-  const role = viewer?.role;
-  const workspace =
-    role === 'STAFF' ? '/staff/duties' : role === 'HOST' || role === 'ADMIN' ? '/dashboard' : '/organizer';
+  const workspace = '/organizer';
   const tickets = viewer ? '/tickets' : '/login?callbackUrl=/tickets';
   useEffect(() => {
     const sync = () => {
@@ -851,7 +849,7 @@ export default function Explorer({ events, viewer, library }: Props) {
                   <h3>{viewer.name}</h3>
                   <a href={tickets}>My tickets</a>
                   <Link href="/alerts">Alerts</Link>
-                  <a href={workspace}>{role === 'STAFF' ? 'My duties' : 'Organizer workspace'}</a>
+                  <a href={workspace}>Organizer workspace</a>
                 </>
               ) : (
                 <>

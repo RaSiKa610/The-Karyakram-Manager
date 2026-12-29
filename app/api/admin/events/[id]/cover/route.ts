@@ -1,6 +1,7 @@
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { canManage } from '@/lib/access';
+import { managedEvents } from '@/lib/organizations/policy';
 import { prisma } from '@/lib/prisma';
 import { CoverError, prepareCover, readCoverForm } from '@/lib/coverUpload';
 
@@ -17,7 +18,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const cover = await prepareCover(await readCoverForm(req), true);
     const event = await prisma.$transaction(async (tx) => {
       const updated = await tx.event.update({
-        where: { id, ...(session.user.role === 'HOST' ? { creatorId: session.user.id } : {}) },
+        where: { ...managedEvents(session.user), id },
         data: cover.data,
         select: {
           category: true,

@@ -1,28 +1,29 @@
 import { getServerSession } from 'next-auth';
-import type { Session } from 'next-auth';
 import { redirect } from 'next/navigation';
 import { authOptions } from './auth';
 import { prisma } from './prisma';
-
-type Actor = Session['user'];
+import { managedEvents, type Actor } from './organizations/policy';
 
 export function isOrganizer(user: Actor) {
-  return user.role === 'ADMIN' || user.role === 'HOST';
+  return user.role === 'ADMIN' || user.hasWorkspace;
 }
 
 export async function canManage(user: Actor, eventId: string) {
-  if (!eventId || !isOrganizer(user)) return false;
-  return !!(await prisma.event.findFirst({
-    where: { id: eventId, status: { not: 'DRAFT' }, ...(user.role === 'HOST' ? { creatorId: user.id } : {}) },
-    select: { id: true },
-  }));
+  return (
+    !!eventId &&
+    !!(await prisma.event.findFirst({ where: { id: eventId, ...managedEvents(user) }, select: { id: true } }))
+  );
 }
 
-// A staff assignment alone does not grant admission privileges to other zones.
-export async function gateScope(user: Actor, eventId: string) {
-  if (user.role !== 'STAFF') return (await canManage(user, eventId)) ? {} : null;
+// View assigned gates before a shift. Authorize an actual scan only during [start,end).
+export async function gateScope(user: Actor, eventId: string, scanAt?: Date) {
+  if (await canManage(user, eventId)) return {};
   const duties = await prisma.staffDuty.findMany({
-    where: { assignment: { staffId: user.id, eventId, status: 'ACCEPTED' }, zone: { eventId } },
+    where: {
+      eventId,
+      assignment: { staffId: user.id, eventId, status: 'ACCEPTED', event: { status: { not: 'DRAFT' } } },
+      ...(scanAt ? { startTime: { lte: scanAt }, endTime: { gt: scanAt } } : {}),
+    },
     select: { zoneId: true },
   });
   return duties.length ? { id: { in: duties.map((d) => d.zoneId) } } : null;
@@ -31,7 +32,7 @@ export async function gateScope(user: Actor, eventId: string) {
 export async function requireOrganizer(eventId?: string) {
   const session = await getServerSession(authOptions);
   if (!session) redirect('/login');
-  if (!isOrganizer(session.user)) redirect(session.user.role === 'STAFF' ? '/staff/duties' : '/events');
+  if (!isOrganizer(session.user)) redirect(session.user.hasDuties ? '/staff/duties' : '/organizer');
   if (eventId && !(await canManage(session.user, eventId))) redirect('/dashboard');
   return session;
 }

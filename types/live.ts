@@ -6,5 +6,6 @@ export type LiveEvent = {
     Cover & {
       checkedIn: number;
     };
+  canManage: boolean;
   zones: EventZone[];
 };

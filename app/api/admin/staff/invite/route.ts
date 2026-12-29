@@ -10,11 +10,6 @@ export async function POST(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
-    }
-
     const { staffId, eventId } = await req.json();
 
     if (!staffId || !eventId) {
@@ -28,14 +23,19 @@ export async function POST(req: Request) {
     // Verify user is a staff member
     const targetUser = await prisma.user.findUnique({
       where: { id: staffId },
-      select: { role: true, intent: true, emailVerifiedAt: true },
+      select: { role: true, emailVerifiedAt: true },
     });
 
     if (
-      targetUser?.role !== 'STAFF' &&
-      !(targetUser?.role === 'ATTENDEE' && targetUser.intent === 'ATTEND' && targetUser.emailVerifiedAt)
+      staffId === session.user.id ||
+      !targetUser ||
+      targetUser.role === 'ADMIN' ||
+      (targetUser.role !== 'STAFF' && !targetUser.emailVerifiedAt)
     ) {
-      return NextResponse.json({ error: 'User is not a staff member' }, { status: 400 });
+      return NextResponse.json(
+        { error: 'Choose another eligible account with a verified email.' },
+        { status: 400 },
+      );
     }
 
     // Create assignment - notification is handled privately by the listener

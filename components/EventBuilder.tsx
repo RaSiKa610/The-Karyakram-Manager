@@ -7,7 +7,15 @@ import { features } from '@/lib/features';
 import { CoverPicker } from '@/components/covers/CoverPicker';
 import { initialCover, coverRequest } from '@/lib/covers';
 
-export function EventBuilder({ draft = false }: { draft?: boolean }) {
+export function EventBuilder({
+  draft = false,
+  spaces,
+  selected,
+}: {
+  draft?: boolean;
+  spaces: { id: string; name: string }[];
+  selected?: string;
+}) {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -15,6 +23,7 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
 
   const [form, setForm] = useState({
     name: '',
+    organizationId: spaces.find((o) => o.id === selected)?.id ?? (spaces.length === 1 ? spaces[0].id : ''),
     category: 'SPORTS',
     venueName: '',
     venueAddress: '',
@@ -64,6 +73,7 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
         method: 'POST',
         ...coverRequest(cover, {
           ...form,
+          organizationId: form.organizationId || undefined,
           latitude: form.latitude && !form.online ? Number(form.latitude) : null,
           longitude: form.longitude && !form.online ? Number(form.longitude) : null,
           accessFeatures: features.filter((k) => access[k] === 'yes'),
@@ -116,6 +126,27 @@ export function EventBuilder({ draft = false }: { draft?: boolean }) {
         className="glass-card event-builder"
         style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem', padding: '2.5rem' }}
       >
+        {spaces.length > 0 && (
+          <label>
+            Publishing workspace
+            <select
+              style={inputStyle}
+              required
+              name="organizationId"
+              value={form.organizationId}
+              onChange={handleChange}
+            >
+              <option value="" disabled>
+                Choose a workspace
+              </option>
+              {spaces.map((org) => (
+                <option key={org.id} value={org.id}>
+                  {org.name || 'Personal drafts'}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
         {/* Basic Info */}
         <div>
           <h3

@@ -1,3 +1,4 @@
+import { audience } from '@/lib/organizations/policy';
 import { canManage } from '@/lib/access';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
@@ -11,11 +12,6 @@ export async function POST(req: Request) {
 
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-    }
-
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
     const { eventId, type, message } = await req.json();
@@ -69,12 +65,7 @@ export async function GET(req: Request) {
       const member = await prisma.event.findFirst({
         where: {
           id: eventId,
-          OR: [
-            { registrations: { some: { userId: session.user.id, status: 'APPROVED' } } },
-            ...(session.user.role === 'STAFF'
-              ? [{ staffAssignments: { some: { staffId: session.user.id, status: 'ACCEPTED' } } }]
-              : []),
-          ],
+          ...audience(session.user.id),
         },
         select: { id: true },
       });

@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import { useSession } from 'next-auth/react';
+import { useParams } from 'next/navigation';
+
 import Link from 'next/link';
 
 export default function StaffCheckInPortal() {
-  const { data: session } = useSession();
+  const [canManage, setCanManage] = useState(false);
   const { id } = useParams();
   const [zones, setZones] = useState<any[]>([]);
   const [selectedZone, setSelectedZone] = useState('');
@@ -19,6 +19,7 @@ export default function StaffCheckInPortal() {
       const res = await fetch(`/api/admin/events/${id}/live`);
       if (res.ok) {
         const data = await res.json();
+        setCanManage(data.canManage);
         setZones(data.zones);
         if (data.zones.length > 0) setSelectedZone(data.zones[0].id);
       }
@@ -64,7 +65,7 @@ export default function StaffCheckInPortal() {
     <div style={{ maxWidth: '600px', margin: '0 auto' }}>
       <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
         <Link
-          href={session?.user.role === 'STAFF' ? `/staff/events/${id}` : `/events/${id}/map`}
+          href={!canManage ? `/staff/events/${id}` : `/events/${id}/map`}
           style={{
             color: 'var(--text-secondary)',
             textDecoration: 'none',

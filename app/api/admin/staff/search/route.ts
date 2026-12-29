@@ -9,8 +9,7 @@ export async function GET(req: Request) {
     const session = await getServerSession(authOptions);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
-    const userRole = (session?.user as any)?.role;
-    if (userRole !== 'ADMIN' && userRole !== 'HOST') {
+    if (!session.user.hasWorkspace && session.user.role !== 'ADMIN') {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
@@ -20,22 +19,9 @@ export async function GET(req: Request) {
     if (query.trim().length < 2) return NextResponse.json({ staffMembers: [] });
     const staffMembers = await prisma.user.findMany({
       where: {
-        OR: [
-          {
-            role: 'ATTENDEE',
-            intent: 'ATTEND',
-            emailVerifiedAt: { not: null },
-            email: query.trim().toLowerCase(),
-          },
-          {
-            role: 'STAFF',
-            OR: [
-              { firstName: { contains: query, mode: 'insensitive' } },
-              { lastName: { contains: query, mode: 'insensitive' } },
-              { email: { contains: query, mode: 'insensitive' } },
-            ],
-          },
-        ],
+        email: query.trim().toLowerCase(),
+        role: { not: 'ADMIN' },
+        OR: [{ emailVerifiedAt: { not: null } }, { role: 'STAFF' }],
       },
       select: {
         id: true,

@@ -22,7 +22,11 @@ export default async function Home() {
   const organizer = !!session && isOrganizer(session.user);
   return (
     <div id="k-home">
-      <HomeHeader role={session?.user.role} />
+      <HomeHeader
+        signedIn={!!session}
+        organizer={organizer}
+        duties={!!session?.user.hasDuties || session?.user.role === 'STAFF'}
+      />
       <Hero>
         <div dangerouslySetInnerHTML={{ __html: lamp }} />
       </Hero>
@@ -36,9 +40,8 @@ export default async function Home() {
               </h2>
               <p>Bring yours to life with Karyakram.</p>
               {session && !organizer ? (
-                <a className="action" href={session.user.role === 'STAFF' ? '/staff/duties' : '/organizer'}>
-                  {session.user.role === 'STAFF' ? 'My duties' : 'Organizer workspace'}{' '}
-                  <ArrowUpRight className="pic" aria-hidden />
+                <a className="action" href="/organizer">
+                  Organizer workspace <ArrowUpRight className="pic" aria-hidden />
                 </a>
               ) : (
                 <a className="action" href={organizer ? '/events/new' : '/login?callbackUrl=/events/new'}>

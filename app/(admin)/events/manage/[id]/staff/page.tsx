@@ -68,7 +68,7 @@ export default function StaffManagementPage() {
     }
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/admin/staff/search?q=${query}`);
+      const res = await fetch(`/api/admin/staff/search?q=${encodeURIComponent(query)}`);
       const data = await res.json();
       setSearchResults(data.staffMembers || []);
     } catch (err) {
@@ -149,7 +149,7 @@ export default function StaffManagementPage() {
           <div className={styles.searchWrapper}>
             <input
               type="text"
-              placeholder="Staff name or full attendee email"
+              placeholder="Enter full account email"
               value={searchQuery}
               onChange={(e) => handleSearch(e.target.value)}
               className={styles.searchInput}
