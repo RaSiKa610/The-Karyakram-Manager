@@ -46,3 +46,6 @@ dev.db-journal
 /scratch
 
 .local/
+
+.env.*
+!.env.example

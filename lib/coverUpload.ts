@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import sharp from 'sharp';
 import { z } from 'zod';
-import { maxCoverBytes, allowedTypes, themes, initialCover } from './covers';
+import { limits, MB } from './media/quota';
+import { allowedTypes, themes, initialCover } from './covers';
 
 const percent = z.number().int().min(0).max(100);
 const settings = z
@@ -20,7 +21,7 @@ export class CoverError extends Error {}
 export async function readCoverForm(req: Request) {
   if (req.headers.get('X-Karyakram-Cover') !== '1' || !req.body)
     throw new CoverError('Invalid cover request.');
-  const limit = maxCoverBytes + 512 * 1024;
+  const limit = limits().image + 512 * 1024;
   const reader = req.body.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -30,7 +31,7 @@ export async function readCoverForm(req: Request) {
     size += value.byteLength;
     if (size > limit) {
       await reader.cancel();
-      throw new CoverError('Choose an image up to 5 MB.');
+      throw new CoverError('Choose an image up to ' + limits().image / MB + ' MB.');
     }
     chunks.push(value);
   }
@@ -57,9 +58,10 @@ export async function readCreation(req: Request) {
   return { event: await req.json().catch(() => null), cover: initialCover, file: null };
 }
 
-async function encode(file: File) {
+export async function encode(file: File) {
+  const maxCoverBytes = limits().image;
   if (!file.size || file.size > maxCoverBytes || !allowedTypes.includes(file.type))
-    throw new CoverError('Choose a JPG, PNG or WebP up to 5 MB.');
+    throw new CoverError('Choose a JPG, PNG or WebP up to ' + maxCoverBytes / MB + ' MB.');
   try {
     const bytes = Buffer.from(await file.arrayBuffer());
     // Reject other formats (especially SVG) before handing bytes to an image decoder.
@@ -82,7 +84,7 @@ async function encode(file: File) {
       withoutEnlargement: true,
     });
     // Re-encode instead of serving original bytes, remove metadata and respect EXIF orientation.
-    const image = await source.rotate().resize(resize(2400)).webp({ quality: 86 }).toBuffer();
+    const image = await source.rotate().resize(resize(2560)).webp({ quality: 90 }).toBuffer();
     const thumbnail = await sharp(image).resize(resize(480)).webp({ quality: 80 }).toBuffer();
     return { id: randomUUID(), image, thumbnail };
   } catch {

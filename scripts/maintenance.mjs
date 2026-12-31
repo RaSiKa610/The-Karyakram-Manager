@@ -15,7 +15,12 @@ try {
       const keep = action === 'restore';
       const { database, tables } = await recover(ctx, id, keep);
       console.log('Validated', tables, 'tables.');
-      if (keep) console.log('Recovered copy on port 55488 in database', database);
+      if (keep)
+        console.log(
+          'Recovered copy on port 55488 in database',
+          database,
+          'with MEDIA_RECOVERY_DIR=' + database,
+        );
       return;
     }
     throw Error('Choose backup, verify, restore or migrate.');

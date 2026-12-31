@@ -22,7 +22,7 @@ export function history(count) {
 }
 
 export function config(mode = 'demo') {
-  const ports = { demo: 55488, test: 55489, reliability: 55490 };
+  const ports = { demo: 55488, test: 55489, reliability: 55490, staging: 55491 };
   if (!Object.hasOwn(ports, mode)) throw Error('Unknown local database');
   const root = resolve('.local', mode);
   const { db: password } = JSON.parse(readFileSync(resolve(root, 'credentials.json'), 'utf8'));

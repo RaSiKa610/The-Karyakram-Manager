@@ -1,1 +1,1 @@
-export { PUT } from '@/app/api/admin/events/[id]/cover/route';
+export { PUT, GET, PATCH } from '@/app/api/admin/events/[id]/cover/route';

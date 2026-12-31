@@ -33,9 +33,70 @@ type Props = {
   onChange: (draft: CoverDraft) => void;
   disabled: boolean;
   current?: string | null;
+  storage?: StorageInfo;
 };
+type StorageInfo = {
+  previous?: string | null;
+  imageLimit: number;
+  blocked: boolean;
+  warning: boolean;
+  remaining: number;
+  state?: string;
+};
+export function useStorage(url: string, revision?: string | null) {
+  const [info, setInfo] = useState<StorageInfo>();
+  useEffect(() => {
+    let live = true,
+      timer: ReturnType<typeof setTimeout> | undefined;
+    let delay = 1500;
+    async function refresh() {
+      try {
+        const response = await apiFetch(url);
+        if (!response.ok) return;
+        const data = await response.json();
+        if (!live) return;
+        setInfo(data);
+        if (data.state === 'processing' || data.state === 'legacy') {
+          timer = setTimeout(refresh, delay);
+          delay = Math.min(30000, delay * 2);
+        }
+      } catch {
+        /* The server enforces quota even if this hint is unavailable. */
+      }
+    }
+    void refresh();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [url, revision]);
+  return info;
+}
+function StorageHint({ info }: { info?: StorageInfo }) {
+  if (!info) return null;
+  const status = info.blocked
+    ? 'Storage is full. Built-in themes remain available.'
+    : info.warning
+      ? 'Shared storage is running low.'
+      : '';
+  return (
+    <div role="status">
+      {status && <p>{status}</p>}
+      {info.state === 'processing' || info.state === 'legacy' ? (
+        <p>
+          <span className={styles.processing} aria-hidden="true" />
+          Preparing cover sizes… Your preview is available.
+        </p>
+      ) : info.state === 'partial' ? (
+        <p>Cover saved. Some optimized sizes are unavailable.</p>
+      ) : null}
+    </div>
+  );
+}
 
-export function CoverPicker({ category, title, draft, onChange, disabled, current }: Props) {
+export function CoverPicker({ category, title, draft, onChange, disabled, current, storage }: Props) {
+  const maxBytes = storage?.imageLimit ?? maxCoverBytes;
+  const mb = maxBytes / (1024 * 1024);
   const input = useRef<HTMLInputElement>(null);
   const [url, setUrl] = useState('');
   const [error, setError] = useState('');
@@ -53,8 +114,8 @@ export function CoverPicker({ category, title, draft, onChange, disabled, curren
 
   async function chooseFile(file: File) {
     setError('');
-    if (!allowedTypes.includes(file.type) || !file.size || file.size > maxCoverBytes) {
-      setError('Choose a JPG, PNG or WebP up to 5 MB. Your previous selection is unchanged.');
+    if (!allowedTypes.includes(file.type) || !file.size || file.size > maxBytes) {
+      setError('Choose a JPG, PNG or WebP up to ' + mb + ' MB. Your previous selection is unchanged.');
       return;
     }
     try {
@@ -96,6 +157,7 @@ export function CoverPicker({ category, title, draft, onChange, disabled, curren
             type="button"
             className={styles.upload}
             aria-pressed={selected === 'upload' || selected === 'existing'}
+            disabled={storage?.blocked}
             onClick={() => input.current?.click()}
           >
             <ImagePlus size={21} aria-hidden />
@@ -114,7 +176,8 @@ export function CoverPicker({ category, title, draft, onChange, disabled, curren
             }}
           />
         </div>
-        <p>JPG, PNG or WebP up to 5 MB. Use a landscape image you have permission to publish.</p>
+        <StorageHint info={storage} />
+        <p>JPG, PNG or WebP up to {mb} MB. Use a landscape image you have permission to publish.</p>
         {error && (
           <p role="alert" className={styles.error}>
             {error}
@@ -189,17 +252,19 @@ function fromEvent(event: Cover): CoverDraft {
 export function EditCover({ event }: { event: Cover & { name: string; id: string } }) {
   const router = useRouter();
   const [saved, setSaved] = useState<Cover>(event);
+  const storage = useStorage('/api/v1/admin/events/' + event.id + '/cover', saved.bannerImageUrl);
   const [draft, setDraft] = useState(() => fromEvent(event));
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
-  async function save() {
+  async function save(restore?: string) {
     setBusy(true);
     setMessage('');
     try {
       const res = await apiFetch('/api/v1/admin/events/' + event.id + '/cover', {
-        method: 'PUT',
-        ...coverRequest(draft),
+        ...(restore
+          ? { method: 'PATCH', headers: { 'X-Restore-Cover': restore } }
+          : { method: 'PUT', ...coverRequest(draft) }),
       });
       const result = await res.json();
       if (!res.ok) {
@@ -209,7 +274,7 @@ export function EditCover({ event }: { event: Cover & { name: string; id: string
       setSaved(result.event);
       setDraft(fromEvent(result.event));
       setEditing(false);
-      setMessage('Cover saved.');
+      setMessage(restore ? 'Previous cover restored.' : 'Cover saved.');
       router.refresh();
     } catch {
       setMessage('The cover could not be saved. Check your connection and try again.');
@@ -225,11 +290,17 @@ export function EditCover({ event }: { event: Cover & { name: string; id: string
             category={saved.category}
             title={event.name}
             current={saved.bannerImageUrl}
+            storage={storage}
             draft={draft}
             onChange={setDraft}
             disabled={busy}
           />
           <div className={styles.controls}>
+            {storage?.previous && (
+              <button type="button" disabled={busy} onClick={() => save(storage.previous ?? undefined)}>
+                Restore previous upload
+              </button>
+            )}
             <button
               type="button"
               disabled={busy}
@@ -241,7 +312,7 @@ export function EditCover({ event }: { event: Cover & { name: string; id: string
             >
               Cancel
             </button>
-            <button type="button" disabled={busy} onClick={save}>
+            <button type="button" disabled={busy} onClick={() => save()}>
               {busy ? 'Saving…' : 'Save cover'}
             </button>
           </div>
@@ -263,6 +334,7 @@ export function EditCover({ event }: { event: Cover & { name: string; id: string
           </button>
         </div>
       )}
+      {!editing && <StorageHint info={storage} />}
       {message && <p role="status">{message}</p>}
     </div>
   );

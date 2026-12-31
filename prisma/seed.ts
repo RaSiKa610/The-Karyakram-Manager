@@ -153,6 +153,12 @@ async function seed() {
   const password = process.env.LOCAL_DEMO_PASSWORD;
   if (
     process.env.NODE_ENV === 'production' ||
+    !(
+      (process.env.APP_ENV === 'development' && url.port === '55488') ||
+      (process.env.APP_ENV === 'testing' && url.port === '55489')
+    ) ||
+    url.username !== 'localdemo' ||
+    url.pathname !== '/postgres' ||
     !['localhost', '127.0.0.1'].includes(url.hostname) ||
     !password ||
     password.length < 12

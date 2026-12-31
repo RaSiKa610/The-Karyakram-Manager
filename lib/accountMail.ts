@@ -5,7 +5,7 @@ export async function sendAccountMail(to: string, subject: string, text: string)
     throw Error('Configure account email');
   if (local) {
     const transport = nodemailer.createTransport({
-      host: '127.0.0.1',
+      host: process.env.APP_ENV === 'staging' && process.env.MAILPIT_HOST === 'inbox' ? 'inbox' : '127.0.0.1',
       port: Number(process.env.MAILPIT_PORT || 1025),
       secure: false,
       ignoreTLS: true,

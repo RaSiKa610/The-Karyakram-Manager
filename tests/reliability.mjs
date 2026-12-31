@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, mkdirSync, writeFileSync, appendFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { Client } from 'pg';
 import { layout, migrations, scratch, version } from '../scripts/database.mjs';
@@ -36,6 +37,11 @@ export async function checkReliability(ctx) {
       ).rows[0].count,
       '1',
     );
+    assert.equal(
+      (await db.query('SELECT image FROM "LegacyCover"')).rows[0].image.toString('hex'),
+      '00ff000d0a',
+    );
+    assert.equal((await db.query('SELECT bytes FROM "MediaAsset"')).rows[0].bytes, 7);
     assert.equal(list(sample).length, 1);
     const pre = list(sample)[0];
     assert.match(pre, /^pre-/);
@@ -80,6 +86,17 @@ export async function checkReliability(ctx) {
     await db.query(
       `INSERT INTO "OutboxJob" (id,kind,payload,"dedupeKey") VALUES ('one','test','{"name":"a,b"}','id-1')`,
     );
+    const media = Buffer.from('private document');
+    const key = 'fixture-original.bin';
+    mkdirSync(join(sample.root, 'media'));
+    writeFileSync(join(sample.root, 'media', key), media);
+    await db.query(
+      `INSERT INTO "MediaAsset"(id,"ownerId",kind,state,files,bytes) VALUES ('fixture','host','document','ready',$1,$2)`,
+      [
+        { original: { sha256: createHash('sha256').update(media).digest('hex'), size: media.length } },
+        media.length,
+      ],
+    );
     const day = (i) => new Date(Date.UTC(2026, 0, 5 + i, 10));
     await scheduled(sample, day(0));
     await scheduled(sample, day(0));
@@ -99,6 +116,14 @@ export async function checkReliability(ctx) {
     assert.deepEqual(expired([...names, 'my-private-folder', 'daily-old']), []);
     const id = names[0];
     await recover(sample, id);
+    const copy = await recover(sample, id, true);
+    assert.match(copy.database, /^recovered_[a-f0-9]{32}$/);
+    const restored = join(ctx.root, copy.database);
+    assert.deepEqual(readFileSync(join(restored, 'media', key)), media);
+    await ctx.db.query('DROP DATABASE "' + copy.database + '"');
+    rmSync(restored, { recursive: true });
+    appendFileSync(join(sample.root, 'backups', id, 'media', key), 'bad');
+    await assert.rejects(recover(sample, id), /damaged media/);
     appendFileSync(join(sample.root, 'backups', id, 'OutboxJob.csv'), 'corruption');
     await assert.rejects(recover(sample, id), /file mismatch/);
     assert.equal((await db.query('SELECT count(*) FROM "OutboxJob"')).rows[0].count, '1');

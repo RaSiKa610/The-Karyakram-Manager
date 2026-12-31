@@ -195,6 +195,33 @@ model EventCover {
   id        String @id
   eventId   String @unique @map("event_id")
   event     Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  asset     MediaAsset @relation(fields: [id], references: [id], onDelete: Restrict)
+}
+
+// Historical ownership survives event deletion. Only EventCover grants public access.
+model MediaAsset {
+  id             String @id
+  organizationId String?
+  eventId        String?
+  ownerId        String
+  kind           String
+  state          String
+  files          Json @db.JsonB
+  bytes          Int
+  deleteAt       DateTime? @db.Timestamptz(3)
+  createdAt      DateTime @default(now())
+  cover          EventCover?
+  legacy         LegacyCover?
+
+  @@index([organizationId])
+  @@index([eventId])
+  @@index([deleteAt])
+}
+
+// A temporary fallback for pre-0005 uploads only.
+model LegacyCover {
+  id        String @id
+  asset     MediaAsset @relation(fields: [id], references: [id], onDelete: Cascade)
   image     Bytes
   thumbnail Bytes
 }
@@ -366,4 +393,9 @@ model ApiReceipt {
  body Json @db.JsonB
  expires DateTime @db.Timestamptz(3)
  @@index([expires])
+}
+
+model EnvironmentBinding {
+ id Int @id
+ name String
 }

@@ -34,3 +34,11 @@ Restart the demo to apply pending migrations before the server and worker start.
 ## Scope and limits
 
 Keep `.local` private. Snapshots contain sensitive data in unencrypted files. Hashes detect accidental corruption. A disk failure can destroy both the database and its local backups. Keep a separate protected copy along with the matching source revision if the data matters. Snapshot files do not contain PostgreSQL roles, configuration or the launcher's credentials. The current schema uses primary keys and acyclic dependencies. Adding sequences, cyclic references or database extensions requires updating the recovery procedure and tests. This workflow uses the embedded database's local filesystem access and is for development only.
+
+## Local media recovery
+
+From migration 0005 each snapshot also copies committed files under its own media directory. The verifier checks the length and SHA-256 recorded in MediaAsset for each required object. Legacy database bytes remain recoverable during conversion. Incomplete uploads expire and unfinished image jobs can regenerate derivatives from their masters.
+
+A kept restore writes a private sibling directory named after the recovered database. When inspecting a recovered copy, select that database and set MEDIA_RECOVERY_DIR to its exact recovered name. Keep APP_ENV consistent with the original binding. The demo launcher always resets the recovery override. Snapshots can keep older copies beyond the live file deletion window. Account for snapshot disk space separately.
+
+These scripts cover local embedded PostgreSQL and local media. Hosted databases and buckets require separate backup, retention and restore validation before production use.

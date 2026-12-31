@@ -1,22 +1,25 @@
 // Dedicated loopback-only demo. Never read or migrate the caller's DATABASE_URL.
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import EmbeddedPostgres from 'embedded-postgres';
 
-import { withDatabase } from './database.mjs';
+import { withDatabase, scratch, migrations } from './database.mjs';
 import { scheduled } from './backups.mjs';
 import { migrate } from './prepare-local.mjs';
 
-const reliability = process.argv.includes('--reliability');
+const media = process.argv.includes('--media');
+const reliability = media || process.argv.includes('--reliability');
 const test = process.argv.includes('--test');
-const modeName = reliability ? 'reliability' : test ? 'test' : 'demo';
+const staging = process.argv.includes('--staging');
+if ([reliability, staging, test].filter(Boolean).length > 1) throw Error('Choose one environment');
+const modeName = staging ? 'staging' : reliability ? 'reliability' : test ? 'test' : 'demo';
 let backupTimer;
-const port = test ? 3188 : 3187;
-const pgPort = reliability ? 55490 : test ? 55489 : 55488;
+const port = staging ? 3189 : test ? 3188 : 3187;
+const pgPort = staging ? 55491 : reliability ? 55490 : test ? 55489 : 55488;
 const dir = resolve('.local', modeName);
 const data = resolve(dir, 'data');
 mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -30,12 +33,15 @@ if (!existsSync(keys))
 const { db, auth, password } = JSON.parse(readFileSync(keys, 'utf8'));
 const origin = 'http://127.0.0.1:' + port;
 Object.assign(process.env, {
+  APP_ENV: staging ? 'staging' : test || reliability ? 'testing' : 'development',
+  MEDIA_DRIVER: 'local',
+  MEDIA_RECOVERY_DIR: '',
   DATABASE_URL: 'postgresql://localdemo:' + db + '@127.0.0.1:' + pgPort + '/postgres',
   NEXTAUTH_URL: origin,
   NEXTAUTH_SECRET: auth,
   NEXT_TELEMETRY_DISABLED: '1',
-  AUTH_MAIL: test ? 'mailpit' : process.env.AUTH_MAIL || 'mailpit',
-  MAILPIT_PORT: test ? '1026' : '1025',
+  AUTH_MAIL: 'mailpit',
+  MAILPIT_PORT: staging ? '1027' : test ? '1026' : '1025',
 });
 const run = (args, env = process.env) => execFileSync(process.execPath, args, { stdio: 'inherit', env });
 const platform = process.platform === 'win32' ? 'windows' : process.platform;
@@ -90,15 +96,34 @@ try {
       } else if (/FATAL|PANIC/.test(buf.toString())) console.error(buf.toString());
     });
   });
-  if (reliability) {
+  if (media) {
+    await withDatabase(modeName, (ctx) =>
+      scratch(ctx, async (client, name) => {
+        for (const m of migrations) await client.query(m.sql);
+        const url = new URL(process.env.DATABASE_URL);
+        url.pathname = '/' + name;
+        if (!/^verify_[a-f0-9]{32}$/.test(name)) throw Error('Invalid test name');
+        try {
+          run(['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'tests/media.ts'], {
+            ...process.env,
+            MEDIA_TEST_RUN: name,
+            DATABASE_URL: url.href,
+          });
+        } finally {
+          rmSync(resolve('.local', name), { recursive: true, force: true });
+        }
+      }),
+    );
+  } else if (reliability) {
     const { checkReliability } = await import('../tests/reliability.mjs');
     await withDatabase(modeName, checkReliability);
   } else {
     await withDatabase(modeName, migrate);
-    run(['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'prisma/seed.ts'], {
-      ...process.env,
-      LOCAL_DEMO_PASSWORD: password,
-    });
+    if (!staging)
+      run(['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'prisma/seed.ts'], {
+        ...process.env,
+        LOCAL_DEMO_PASSWORD: password,
+      });
     if (!test) {
       const checkBackups = () =>
         withDatabase(modeName, (ctx) => scheduled(ctx)).catch((error) => {
@@ -110,7 +135,7 @@ try {
     }
     if (process.env.AUTH_MAIL === 'mailpit') {
       const exe = resolve('.local/mailpit', process.platform === 'win32' ? 'mailpit.exe' : 'mailpit');
-      const ui = '127.0.0.1:' + (test ? 8026 : 8025);
+      const ui = '127.0.0.1:' + (staging ? 8027 : test ? 8026 : 8025);
       if (existsSync(exe)) {
         inbox = spawn(exe, ['--listen', ui, '--smtp', '127.0.0.1:' + process.env.MAILPIT_PORT], {
           windowsHide: true,
@@ -123,15 +148,17 @@ try {
       }
       console.log('Local test inbox http://' + ui);
     }
-    const mode = test || process.argv.includes('--production') ? ['start'] : ['dev', '--webpack'];
-    worker = spawn(
-      process.execPath,
-      ['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'scripts/worker.ts'],
-      { stdio: 'inherit', windowsHide: true },
-    );
-    worker.on('exit', () => {
-      if (!stopping) console.error('Background worker stopped. Pending jobs remain in PostgreSQL.');
-    });
+    const mode = staging || test || process.argv.includes('--production') ? ['start'] : ['dev', '--webpack'];
+    if (!staging) {
+      worker = spawn(
+        process.execPath,
+        ['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'scripts/worker.ts'],
+        { stdio: 'inherit', windowsHide: true },
+      );
+      worker.on('exit', () => {
+        if (!stopping) console.error('Background worker stopped. Pending jobs remain in PostgreSQL.');
+      });
+    }
     web = spawn(
       process.execPath,
       ['node_modules/next/dist/bin/next', ...mode, '-H', '127.0.0.1', '-p', String(port)],
@@ -153,12 +180,15 @@ try {
       if (!ready || closed(web)) throw Error('Run npm run build before npm run test:local.');
       run(['--test', 'tests/flows.test.mjs'], { ...process.env, LOCAL_DEMO_PASSWORD: password });
     } else {
-      console.log(
-        'Open ' +
-          origin +
-          ' and sign in as admin@example.test, staff@example.test, host@example.test or attendee@example.test',
-      );
-      console.log('Local demo password (keep private): ' + password);
+      if (staging) console.log('Local staging (no demo seed) ' + origin);
+      else {
+        console.log(
+          'Open ' +
+            origin +
+            ' and sign in as admin@example.test, staff@example.test, host@example.test or attendee@example.test',
+        );
+        console.log('Local demo password (keep private): ' + password);
+      }
       const [code] = await once(web, 'exit');
       process.exitCode = code ?? 0;
     }

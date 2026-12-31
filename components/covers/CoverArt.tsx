@@ -19,7 +19,12 @@ export default function CoverArt({
       <span
         className={styles.art}
         style={{
-          backgroundImage: 'url("' + src + '")',
+          ...(!thumbnail && src.startsWith('/api/covers/')
+            ? {
+                '--cover-large': 'url("' + src + '?size=desktop")',
+                '--cover-small': 'url("' + src + '?size=mobile")',
+              }
+            : { backgroundImage: 'url("' + src + '")' }),
           backgroundPosition: position,
           transformOrigin: position,
           transform: 'scale(' + event.coverZoom / 100 + ')',

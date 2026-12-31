@@ -341,6 +341,10 @@ test('local event lifecycle', async (t) => {
       await db.eventZone.deleteMany({ where: { eventId: added.id } });
       await db.event.delete({ where: { id: added.id } });
       assert.equal((await fetch(origin + added.bannerImageUrl)).status, 404);
+      const archived = await db.mediaAsset.findUniqueOrThrow({
+        where: { id: added.bannerImageUrl.split('/').pop() },
+      });
+      assert.ok(archived.deleteAt.getTime() > Date.now() + 29 * 86400000);
       const upload = await host.cover(route, form('upload', file));
       assert.equal(upload.status, 200);
       const url = (await upload.json()).event.bannerImageUrl;
@@ -356,8 +360,22 @@ test('local event lifecycle', async (t) => {
       assert.equal(adjusted.bannerImageUrl, url);
       assert.equal(adjusted.coverZoom, 145);
       const second = (await (await host.cover(route, form('upload', file))).json()).event.bannerImageUrl;
+      const retired = await db.mediaAsset.findUniqueOrThrow({ where: { id: url.split('/').pop() } });
+      assert.ok(
+        retired.deleteAt.getTime() > Date.now() + 6 * 86400000 &&
+          retired.deleteAt.getTime() <= Date.now() + 7 * 86400000 + 1000,
+      );
+      const quota = await (await host.get(route)).json();
+      assert.ok(quota.remaining < 15 * 1024 * 1024);
+      assert.equal((await guest.get(route)).status, 403);
       assert.notEqual(url, second);
       assert.equal((await fetch(origin + url)).status, 404);
+      assert.equal(quota.previous, retired.id);
+      const restore = { method: 'PATCH', headers: { 'X-Restore-Cover': retired.id } };
+      assert.equal((await guest.get(route, restore)).status, 403);
+      assert.equal((await admin.get(events + '/' + other.id + '/cover', restore)).status, 409);
+      assert.equal((await host.get(route, restore)).status, 200);
+      assert.equal((await fetch(origin + url)).status, 200);
       assert.equal((await admin.cover(route, form('utsav'))).status, 200);
       assert.equal((await fetch(origin + second)).status, 404);
       assert.equal((await snapshot(host)).event.bannerImageUrl, '/covers/utsav.svg');

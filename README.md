@@ -41,7 +41,9 @@ Organizer and dual accounts can create private drafts from **Workspace**. Comple
 
 When creating an event, keep the category default, choose Kamal or Utsav, or upload a still JPG, PNG or WebP up to 5 MB and 32 megapixels. Preview the cover on desktop and mobile. For an existing event, the owner, a workspace manager or an administrator can open **Edit cover**, adjust the framing, zoom and shading, then select **Save cover**. **Restore default** returns to the category artwork when saved.
 
-Covers are public. Only upload images you have permission to share. The app strips metadata and stores an optimized WebP and a thumbnail in PostgreSQL. Replacing a cover or restoring the default deletes the previous upload from the database. Keep your original separately. Back up the database to preserve your uploaded covers.
+Covers on published events are public. Upload only images you have permission to share. Sharp strips metadata and saves a WebP master and a preview. A background job adds mobile and desktop versions when useful. Keep your original separately. Replacing a cover immediately removes public access to its old URL. Use **Edit cover → Restore previous upload** within seven days to bring back the previous image with default framing.
+
+Local files live in a private media directory for each environment. PostgreSQL tracks ownership, usage, processing and recovery. See [environments, storage and quotas](docs/storage.md) for staging, Docker and production settings.
 
 Deepam respects the device's reduced motion setting and has a play or pause button.
 
@@ -69,6 +71,7 @@ npm run lint
 npm run typecheck
 npm run build
 npm run test:local
+npm run test:media
 npm run test:reliability
 ```
 

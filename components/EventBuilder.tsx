@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { categories } from '@/lib/categories';
 import { features } from '@/lib/features';
-import { CoverPicker } from '@/components/covers/CoverPicker';
+import { CoverPicker, useStorage } from '@/components/covers/CoverPicker';
 import { initialCover, coverRequest } from '@/lib/covers';
 
 export function EventBuilder({
@@ -44,6 +44,9 @@ export function EventBuilder({
     ],
   });
 
+  const storage = useStorage(
+    '/api/v1/media/limits?organizationId=' + encodeURIComponent(form.organizationId),
+  );
   const [access, setAccess] = useState<Record<string, string>>({});
 
   const handleZoneChange = (index: number, field: string, value: any) => {
@@ -209,6 +212,7 @@ export function EventBuilder({
         <CoverPicker
           category={form.category}
           title={form.name}
+          storage={storage}
           draft={cover}
           onChange={setCover}
           disabled={loading}

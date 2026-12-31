@@ -13,8 +13,14 @@
   pointer-events: none;
 }
 .art {
+  background-image: var(--cover-large, none);
   background-size: cover;
   background-repeat: no-repeat;
+}
+@media (max-width: 700px) {
+  .art {
+    background-image: var(--cover-small, none);
+  }
 }
 .tint {
   background: #180712;
@@ -327,5 +333,25 @@
   .preview .caption,
   .mobile .caption {
     font-size: 18px;
+  }
+}
+
+.processing {
+  display: inline-block;
+  width: 0.85em;
+  height: 0.85em;
+  margin-inline-end: 0.55em;
+  border-radius: 50%;
+  border: 2px solid currentColor;
+  border-top-color: transparent;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .processing {
+    animation: coverSpin 1s linear infinite;
+  }
+}
+@keyframes coverSpin {
+  to {
+    transform: rotate(360deg);
   }
 }

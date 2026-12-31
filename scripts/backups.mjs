@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import {
+  copyFileSync,
   createReadStream,
   existsSync,
   lstatSync,
@@ -80,6 +81,34 @@ async function dump(db, t, dir) {
   return { name: t.name, rows: result.rowCount, sha256: await fingerprint(path) };
 }
 
+// Only committed objects are needed for a restore. Staged uploads expire,
+// pending variants can be regenerated and legacy bytes remain in SQL.
+async function copyMedia(db, tables, source, destination) {
+  if (!tables.some((t) => t.name === 'MediaAsset')) return;
+  const { rows } = await db.query(
+    `SELECT id,files,state FROM "MediaAsset" WHERE state NOT IN ('legacy','staged')`,
+  );
+  for (const { id, files, state } of rows) {
+    if (!/^[a-zA-Z0-9_-]{1,100}$/.test(id)) throw Error('Invalid media id');
+    for (const [variant, entry] of Object.entries(files)) {
+      if (!['master', 'thumb', 'mobile', 'desktop', 'original'].includes(variant))
+        throw Error('Invalid variant');
+      if (state !== 'ready' && ['mobile', 'desktop'].includes(variant)) continue;
+      const key = id + '-' + variant + '.bin';
+      const input = join(source, 'media', key);
+      if (!lstatSync(input).isFile() || lstatSync(input).size !== entry.size)
+        throw Error('Missing or damaged media: ' + key);
+      let target = input;
+      if (destination) {
+        mkdirSync(join(destination, 'media'), { recursive: true, mode: 0o700 });
+        target = join(destination, 'media', key);
+        copyFileSync(input, target);
+      }
+      if ((await fingerprint(target)) !== entry.sha256) throw Error('Media checksum mismatch: ' + key);
+    }
+  }
+}
+
 async function replay(ctx, dir, keep) {
   const meta = JSON.parse(readFileSync(join(dir, 'manifest.json'), 'utf8'));
   const n = meta.history.length;
@@ -121,6 +150,13 @@ async function replay(ctx, dir, keep) {
             throw Error('Restored contents differ for ' + t.name);
         }
         if (keep) for (const m of meta.history) prisma(ctx, name, 'resolve', '--applied', m.name);
+        const recovered = keep ? join(ctx.root, '..', name) : undefined;
+        try {
+          await copyMedia(db, tables, dir, recovered);
+        } catch (error) {
+          if (recovered) rmSync(recovered, { recursive: true, force: true });
+          throw error;
+        }
         return { database: name, tables: tables.length };
       } finally {
         rmSync(check, { recursive: true, force: true });
@@ -156,6 +192,7 @@ export async function backup(ctx, kind, now = new Date()) {
       const { applied, baseline } = await version(db, tables);
       if (!tables.length) throw Error('No application tables to back up');
       for (const t of tables) files.push(await dump(db, t, stage));
+      await copyMedia(db, tables, ctx.root, stage);
       const meta = {
         format: 1,
         date,

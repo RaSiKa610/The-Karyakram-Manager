@@ -29,6 +29,21 @@ Karyakram lets people discover and attend events, publish an event for an organi
 | 0.18 Rate limiting | Token buckets with a distinct burst and refill rate for each operation |
 | 0.19 Storage | PostgreSQL holds shared token balances. The worker removes expired entries. |
 
+## Environments and media
+
+| Decision | Implementation |
+| --- | --- |
+| 0.20 Environments | Separate development, testing, local staging and production configurations. Database binding and isolated demo seeding. |
+| 0.21 Deployment | One persistent Next.js server with its worker, plus separate PostgreSQL. |
+| 0.22 Hybrid storage | Private local files or a private S3-compatible bucket. PostgreSQL tracks ownership, sizes and hashes. |
+| 0.23 Optimization | Sharp validates still images, strips metadata and produces WebP without enlargement. |
+| 0.24 Timing | Synchronous master and preview, then durable jobs for smaller sizes with bounded retries. |
+| 0.25 Master | Up to 2560 pixels. Original image uploads stay in memory. Private document bytes stay intact. |
+| 0.26 Retention | Unlink immediately, retain for recovery, then check references and remove expired objects. |
+| 0.27 Quotas | Event, organization and global limits apply together. Warn at 75% and stop new allocations at 90% of the global pool. |
+
+See the [storage guide](storage.md) for configuration and limits.
+
 See the [API guide](api.md) for request details, stream eligibility and local configuration.
 
 ## Who can do what

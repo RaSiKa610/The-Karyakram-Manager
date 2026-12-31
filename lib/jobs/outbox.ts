@@ -15,7 +15,7 @@ export async function processJobs(db: PrismaClient, limit = 20) {
     const found = await db.$transaction(async (tx) => {
       const [job] = await tx.$queryRaw<{ id: string; kind: string; payload: unknown; attempts: number }[]>`
  SELECT id,kind,payload,attempts FROM "OutboxJob"
- WHERE "completedAt" IS NULL AND "failedAt" IS NULL AND "runAt"<=CURRENT_TIMESTAMP
+ WHERE kind<>'media.optimize' AND "completedAt" IS NULL AND "failedAt" IS NULL AND "runAt"<=CURRENT_TIMESTAMP
  ORDER BY "runAt",id LIMIT 1 FOR UPDATE SKIP LOCKED`;
       if (!job) return false;
       const parsed = booking.safeParse(job.payload);
