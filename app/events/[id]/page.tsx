@@ -1,5 +1,7 @@
 'use client';
 
+import { useLiveEvent } from '@/components/useLiveEvent';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import CoverArt from '@/components/covers/CoverArt';
@@ -16,10 +18,11 @@ export default function EventDetailsPage() {
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const revision = useLiveEvent(String(id), 'attendee', status === 'authenticated' && !!event?.registered);
   useEffect(() => {
     const fetchEvent = async () => {
       try {
-        const res = await fetch(`/api/events/${id}`);
+        const res = await apiFetch(`/api/v1/events/${id}`);
         if (!res.ok) throw new Error('Event not found');
         const data = await res.json();
         setEvent({ ...data.event, expired: Date.parse(data.event.endTime) <= Date.now() });
@@ -30,7 +33,7 @@ export default function EventDetailsPage() {
       }
     };
     if (id) fetchEvent();
-  }, [id]);
+  }, [id, revision, status]);
 
   const handleBookTicket = async () => {
     if (status !== 'authenticated') {
@@ -42,7 +45,7 @@ export default function EventDetailsPage() {
     setMessage(null);
 
     try {
-      const res = await fetch(`/api/events/${id}/book`, {
+      const res = await apiFetch(`/api/v1/events/${id}/book`, {
         method: 'POST',
       });
       const data = await res.json();

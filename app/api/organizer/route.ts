@@ -1,11 +1,10 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { api, sessionFor } from '@/lib/api/http';
 import { prisma } from '@/lib/prisma';
 import { workspaceScope } from '@/lib/organizations/policy';
 import { input, submitProfile } from '@/lib/organizations/onboarding';
 const error = (error: string, status = 400) => Response.json({ error }, { status });
-export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+async function handlePOST(req: Request) {
+  const session = await sessionFor(req);
   if (!session) return error('Please sign in.', 401);
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') return error('Invalid request.');
   const parsed = input.safeParse(await req.json().catch(() => null));
@@ -39,4 +38,8 @@ export async function POST(req: Request) {
   return status === 'UNVERIFIED'
     ? error('Sign in with an email code to verify this account.', 403)
     : Response.json({ status });
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
 }

@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import type { LiveEvent } from '@/types/live';
@@ -36,8 +37,8 @@ export default function StaffManagementPage() {
       if (cancelled) return;
       try {
         const [assignRes, liveRes] = await Promise.all([
-          fetch(`/api/admin/staff/invite?eventId=${eventId}`),
-          fetch(`/api/admin/events/${eventId}/live`),
+          apiFetch(`/api/v1/admin/staff/invite?eventId=${eventId}`),
+          apiFetch(`/api/v1/admin/events/${eventId}/live`),
         ]);
 
         const assignData = await assignRes.json();
@@ -68,7 +69,7 @@ export default function StaffManagementPage() {
     }
     setIsSearching(true);
     try {
-      const res = await fetch(`/api/admin/staff/search?q=${encodeURIComponent(query)}`);
+      const res = await apiFetch(`/api/v1/admin/staff/search?q=${encodeURIComponent(query)}`);
       const data = await res.json();
       setSearchResults(data.staffMembers || []);
     } catch (err) {
@@ -80,7 +81,7 @@ export default function StaffManagementPage() {
 
   const inviteStaff = async (staffId: string) => {
     try {
-      const res = await fetch('/api/admin/staff/invite', {
+      const res = await apiFetch('/api/v1/admin/staff/invite', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ staffId, eventId }),
@@ -109,7 +110,7 @@ export default function StaffManagementPage() {
       return;
     }
     try {
-      const res = await fetch('/api/admin/staff/duty', {
+      const res = await apiFetch('/api/v1/admin/staff/duty', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

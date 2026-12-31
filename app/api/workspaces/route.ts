@@ -1,7 +1,6 @@
-import { getServerSession } from 'next-auth';
+import { api, sessionFor } from '@/lib/api/http';
 import { z } from 'zod';
 import { Prisma } from '@prisma/client';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 import { workspaceScope } from '@/lib/organizations/policy';
 const id = z.string().min(1).max(100);
@@ -15,8 +14,8 @@ const request = z.discriminatedUnion('action', [
   z.strictObject({ action: z.literal('revoke'), userId: id }),
 ]);
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
-export async function POST(req: Request) {
-  const s = await getServerSession(authOptions);
+async function handlePOST(req: Request) {
+  const s = await sessionFor(req);
   if (!s) return fail('Sign in first.', 401);
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json') return fail('Send JSON.');
   const input = request.safeParse(await req.json().catch(() => null));
@@ -72,4 +71,8 @@ export async function POST(req: Request) {
       return fail('Already invited or active.', 409);
     throw e;
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
 }

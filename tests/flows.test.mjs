@@ -60,6 +60,8 @@ async function signIn(role, email = role + '@example.test') {
 
 test('local event lifecycle', async (t) => {
   t.after(() => db.$disconnect());
+  // Only the isolated test cluster is addressed by this file.
+  await db.apiBucket.deleteMany();
   const [admin, host, staff, guest] = await Promise.all(
     ['admin', 'host', 'staff', 'attendee'].map((role) => signIn(role)),
   );
@@ -80,6 +82,13 @@ test('local event lifecycle', async (t) => {
     ],
   };
   const events = '/api/admin/events';
+  const v1 = '/api/v1';
+  const send = (actor, path, body, key) =>
+    actor.get(v1 + path, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...(key ? { 'Idempotency-Key': key } : {}) },
+      body: JSON.stringify(body),
+    });
   const accounts = [];
   await t.test('new accounts are attendees, empty optional phone is allowed', async () => {
     const user = {
@@ -193,7 +202,9 @@ test('local event lifecycle', async (t) => {
       assert.equal((await prepare()).status, 403);
       assert.equal((await inviteMember('MANAGER')).status, 201);
       assert.equal((await respond()).status, 200);
-      const shared = await create(member, body);
+      const createKey = randomUUID();
+      const submit = () => send(member, '/admin/events', body, createKey);
+      const shared = (await (await submit()).json()).data.event;
       const path = events + '/' + shared.id + '/live';
       assert.equal((await member.get(path)).status, 200);
       assert.equal((await member.get(events + '/' + eventId + '/live')).status, 403);
@@ -226,6 +237,7 @@ test('local event lifecycle', async (t) => {
       assert.equal((await admin.post('/api/organizer', review)).status, 200);
       assert.equal((await member.get(path)).status, 403);
       assert.equal((await member.post(events, body)).status, 403);
+      assert.equal((await submit()).status, 403);
       const staffInvite = await host.post('/api/admin/staff/invite', { eventId, staffId: owner.id });
       const assignmentId = (await staffInvite.json()).assignment.id;
       assert.equal(
@@ -490,6 +502,152 @@ test('local event lifecycle', async (t) => {
     assert.equal(state.event.checkedIn, 1);
     assert.equal(state.event.currentAttendance, 2);
     assert.equal(state.zones[0].currentOccupancy, 1);
+  });
+
+  await t.test('v1 envelopes, cursor and offset pagination, invalid input and tenant isolation', async () => {
+    const list = async (path) => {
+      const r = await host.get(v1 + path);
+      assert.equal(r.status, 200);
+      const value = await r.json();
+      assert.ok(value.success);
+      return value;
+    };
+    const one = await list('/events?limit=1');
+    assert.equal(one.data.events.length, 1);
+    assert.ok(one.meta.nextCursor);
+    const two = await list('/events?limit=1&cursor=' + one.meta.nextCursor);
+    assert.notEqual(one.data.events[0].id, two.data.events[0].id);
+    const invalid = await host.get(v1 + '/events?cursor=!bad');
+    assert.equal(invalid.status, 400);
+    assert.equal((await invalid.json()).error.code, 'INVALID_REQUEST');
+    const attendeePath = '/admin/events/' + eventId + '/attendees?limit=1';
+    const first = await list(attendeePath);
+    const second = await list(attendeePath + '&cursor=' + first.meta.nextCursor);
+    assert.notEqual(first.data.attendees[0].id, second.data.attendees[0].id);
+    assert.ok(!JSON.stringify(first).includes('qrCodeUrl'));
+    assert.equal((await guest.get(v1 + attendeePath)).status, 403);
+    assert.equal((await host.get(v1 + '/admin/events/' + other.id + '/attendees')).status, 403);
+    const report = await list('/admin/reports?page=1&limit=1');
+    assert.equal(report.meta.page, 1);
+    assert.equal(report.data.events.length, 1);
+    assert.equal((await guest.get(v1 + '/admin/reports')).status, 403);
+    assert.equal((await fetch(origin + v1 + '/user/alerts')).status, 401);
+  });
+  await t.test(
+    'transactional replay covers registration, creation, and admission across concurrent calls',
+    async () => {
+      const key = randomUUID(),
+        createPath = '/admin/events';
+      const payload = { ...input, name: 'Replay ' + key };
+      const made = await Promise.all([
+        send(host, createPath, payload, key),
+        send(host, createPath, payload, key),
+      ]);
+      assert.deepEqual(
+        made.map((r) => r.status),
+        [201, 201],
+      );
+      const [a, b] = await Promise.all(made.map((r) => r.json()));
+      assert.equal(a.data.event.id, b.data.event.id);
+      const id = a.data.event.id,
+        path = '/events/' + id + '/book';
+      const conflict = await send(host, createPath, { ...payload, name: 'Other request' }, key);
+      assert.equal(conflict.status, 409);
+      assert.equal((await conflict.json()).error.code, 'KEY_REUSED');
+      assert.equal((await send(guest, path, {})).status, 400);
+      const buyer = await signIn('attendee', accounts[0]);
+      const passes = await Promise.all([send(buyer, path, {}, key), send(buyer, path, {}, key)]);
+      assert.deepEqual(
+        passes.map((r) => r.status),
+        [201, 201],
+      );
+      assert.equal(passes.filter((r) => r.headers.has('Idempotency-Replayed')).length, 1);
+      const [original, replay] = await Promise.all(passes.map((r) => r.json()));
+      assert.deepEqual(original, replay);
+      const zone = await db.eventZone.findFirstOrThrow({ where: { eventId: id } });
+      const entry = { eventId: id, zoneId: zone.id, ticketCode: original.data.registration.qrCodeUrl };
+      const scans = await Promise.all([
+        send(host, '/admin/check-in', entry, key),
+        send(host, '/admin/check-in', entry, key),
+      ]);
+      assert.deepEqual(
+        scans.map((r) => r.status),
+        [200, 200],
+      );
+      assert.deepEqual(await scans[0].json(), await scans[1].json());
+      assert.equal(await db.checkIn.count({ where: { eventId: id } }), 1);
+      assert.equal((await db.event.findUniqueOrThrow({ where: { id } })).currentAttendance, 1);
+      assert.equal((await send(staff, path, {}, key)).status, 201);
+    },
+  );
+  await t.test(
+    'live window, event roles, stream invalidation, missed announcements and REST fallback',
+    async () => {
+      const url = v1 + '/events/' + eventId + '/updates?view=';
+      const stream = { headers: { Accept: 'text/event-stream' }, signal: AbortSignal.timeout(12000) };
+      const future = await create(host, { ...input, name: 'Future ' + randomUUID() });
+      assert.equal(
+        (await host.get(v1 + '/events/' + future.id + '/updates?view=operations', stream)).status,
+        409,
+      );
+      assert.equal((await guest.get(url + 'operations', stream)).status, 403);
+      assert.equal((await staff.get(url + 'staff')).status, 200);
+      assert.equal((await host.get(url + 'operations')).status, 200);
+      const response = await guest.get(url + 'attendee', stream);
+      assert.equal(response.status, 200);
+      assert.match(response.headers.get('content-type'), /event-stream/);
+      const reader = response.body.getReader();
+      const read = async () => {
+        const { value, done } = await reader.read();
+        assert.equal(done, false);
+        return new TextDecoder().decode(value);
+      };
+      try {
+        assert.match(await read(), /event: change/);
+        const key = randomUUID(),
+          message = 'Room ' + key;
+        const body = { eventId, message, type: 'INFO' };
+        assert.equal((await send(host, '/admin/broadcast', body, key)).status, 200);
+        assert.equal(
+          (await send(host, '/admin/broadcast', body, key)).headers.get('Idempotency-Replayed'),
+          'true',
+        );
+        const change = await read();
+        assert.ok(change.includes('"alerts":true') && !change.includes(message));
+      } finally {
+        await reader.cancel();
+      }
+      const missed = 'Missed ' + randomUUID();
+      await send(host, '/admin/broadcast', { eventId, type: 'INFO', message: missed }, randomUUID());
+      const state = await (await guest.get(url + 'attendee')).json();
+      assert.ok(state.data.active && state.data.latest.message.includes(missed));
+      const page = await (await guest.get(v1 + '/user/alerts?limit=1')).json();
+      assert.ok(page.meta.nextCursor);
+      const older = await (
+        await guest.get(v1 + '/user/alerts?limit=1&cursor=' + page.meta.nextCursor)
+      ).json();
+      assert.notEqual(older.data.dispatches[0].id, page.data.dispatches[0].id);
+      const reconnected = await guest.get(url + 'attendee', stream);
+      const live = reconnected.body.getReader();
+      assert.equal((await live.read()).done, false);
+      await db.event.update({ where: { id: eventId }, data: { status: 'CANCELLED' } });
+      assert.equal((await live.read()).done, true);
+      assert.equal((await guest.get(url + 'attendee', stream)).status, 403);
+    },
+  );
+  await t.test('PostgreSQL token buckets cap concurrent writes across versions and refill', async () => {
+    const path = '/events/' + eventId + '/book';
+    const batch = await Promise.all(
+      Array.from({ length: 9 }, (_, i) =>
+        i % 2 ? admin.post('/api' + path) : send(admin, path, {}, randomUUID()),
+      ),
+    );
+    const limited = batch.filter((r) => r.status === 429);
+    assert.ok(limited.length >= 3);
+    assert.ok(Number(limited[0].headers.get('Retry-After')) >= 1);
+    assert.ok((await admin.get(v1 + '/user/alerts')).ok);
+    await db.apiBucket.updateMany({ data: { touched: new Date(Date.now() - 3600000) } });
+    assert.equal((await send(admin, path, {}, randomUUID())).status, 409);
   });
   await t.test('closed events do not accept reservations', async () => {
     await db.event.update({ where: { id: eventId }, data: { status: 'CANCELLED' } });

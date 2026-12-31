@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useSyncExternalStore, useRef } from 'react';
 import type { Library } from '@/lib/upcomingEvents';
 const key = 'karyakram.saved.v1';
@@ -38,7 +39,7 @@ export function useLibrary(initial: Library['saved'] | null) {
           .filter((x) => x && x !== id);
         store(remove ? current : [...current, id]);
       } else {
-        const res = await fetch('/api/saved', {
+        const res = await apiFetch('/api/v1/saved', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id, remove, ...options }),

@@ -1,15 +1,15 @@
+import { api, sessionFor } from '@/lib/api/http';
+import { once } from '@/lib/api/once';
 import { venueInstant } from '@/lib/time';
 import { canManage } from '@/lib/access';
 import { managedEvents } from '@/lib/organizations/policy';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { assignmentId, zoneId, taskName, startTime, endTime, notes } = await req.json();
@@ -59,28 +59,36 @@ export async function POST(req: Request) {
         { status: 400 },
       );
 
-    const duty = await prisma.staffDuty.create({
-      data: {
-        eventId,
-        assignmentId,
-        zoneId,
-        taskName,
-        startTime: start,
-        endTime: end,
-        notes,
-      },
-    });
+    return await once(
+      req,
+      session.user.id,
+      'staffDuty',
+      { assignmentId, zoneId, taskName, startTime, endTime, notes },
+      async (tx) => {
+        const duty = await tx.staffDuty.create({
+          data: {
+            eventId,
+            assignmentId,
+            zoneId,
+            taskName,
+            startTime: start,
+            endTime: end,
+            notes,
+          },
+        });
 
-    return NextResponse.json({ message: 'Duty Assigned', duty });
+        return NextResponse.json({ message: 'Duty Assigned', duty });
+      },
+    );
   } catch (error) {
     console.error('Duty assignment error:', error);
     return NextResponse.json({ error: 'Failed to assign duty' }, { status: 500 });
   }
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
@@ -113,4 +121,11 @@ export async function GET(req: Request) {
   } catch (error) {
     return NextResponse.json({ error: 'Fetch failed' }, { status: 500 });
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
+}
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

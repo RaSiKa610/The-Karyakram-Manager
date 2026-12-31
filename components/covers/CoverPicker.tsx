@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useRef, useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { Check, ImagePlus, RotateCcw, Monitor, Smartphone } from 'lucide-react';
@@ -196,7 +197,7 @@ export function EditCover({ event }: { event: Cover & { name: string; id: string
     setBusy(true);
     setMessage('');
     try {
-      const res = await fetch('/api/admin/events/' + event.id + '/cover', {
+      const res = await apiFetch('/api/v1/admin/events/' + event.id + '/cover', {
         method: 'PUT',
         ...coverRequest(draft),
       });

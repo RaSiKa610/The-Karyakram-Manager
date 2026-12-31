@@ -1,5 +1,7 @@
 'use client';
 
+import { useLiveEvent } from '@/components/useLiveEvent';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { eventDate, eventTime } from '@/lib/time';
@@ -13,13 +15,15 @@ export default function StaffEventConsole() {
   const [loading, setLoading] = useState(true);
   const [localAlerts, setLocalAlerts] = useState<any[]>([]);
 
+  const revision = useLiveEvent(String(eventId), 'staff', true);
   useEffect(() => {
     let cancelled = false;
     const fetchConsoleData = async () => {
       if (cancelled) return;
       try {
-        const res = await fetch(`/api/staff/events/${eventId}/console`);
+        const res = await apiFetch(`/api/v1/staff/events/${eventId}/console`);
         if (cancelled) return;
+        if (res.status === 403 || res.status === 401) setData(null);
         if (res.ok) {
           const json = await res.json();
           if (cancelled) return;
@@ -32,12 +36,10 @@ export default function StaffEventConsole() {
     fetchConsoleData().finally(() => {
       if (!cancelled) setLoading(false);
     });
-    const interval = setInterval(fetchConsoleData, 20000); // 20s poll for team updates/alerts
     return () => {
       cancelled = true;
-      clearInterval(interval);
     };
-  }, [eventId]);
+  }, [eventId, revision]);
 
   if (loading) return <div className="royal-loader">Synchronizing With Command...</div>;
   if (!data)

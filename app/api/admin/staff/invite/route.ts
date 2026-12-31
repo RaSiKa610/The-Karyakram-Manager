@@ -1,13 +1,13 @@
+import { api, sessionFor } from '@/lib/api/http';
+import { once } from '@/lib/api/once';
 import { canManage } from '@/lib/access';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { staffId, eventId } = await req.json();
@@ -39,15 +39,17 @@ export async function POST(req: Request) {
     }
 
     // Create assignment - notification is handled privately by the listener
-    const assignment = await prisma.staffAssignment.create({
-      data: {
-        staffId,
-        eventId,
-        status: 'PENDING',
-      },
-    });
+    return await once(req, session.user.id, 'staffAssignment', { eventId, staffId }, async (tx) => {
+      const assignment = await tx.staffAssignment.create({
+        data: {
+          staffId,
+          eventId,
+          status: 'PENDING',
+        },
+      });
 
-    return NextResponse.json({ message: 'Request dispatched', assignment });
+      return NextResponse.json({ message: 'Request dispatched', assignment });
+    });
   } catch (error: any) {
     if (error.code === 'P2002') {
       return NextResponse.json({ error: 'Staff member already invited to this event' }, { status: 400 });
@@ -56,9 +58,9 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const { searchParams } = new URL(req.url);
@@ -82,4 +84,11 @@ export async function GET(req: Request) {
   } catch (error) {
     return NextResponse.json({ error: 'Fetch failed' }, { status: 500 });
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
+}
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

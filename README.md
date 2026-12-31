@@ -58,7 +58,7 @@ A person can attend, organize and work at events through one account. Active own
 
 See [Phase 0 architecture](docs/architecture.md) for the access rules, local upgrade, job processing and performance targets.
 
-Reservations are free, with one active booking per user per event. QR passes use random ticket identifiers. Check-in accepts typed codes or input from a keyboard-style scanner. There is no built-in camera scanner. Counts represent admissions and do not track exits. The zone view refreshes every five seconds and the in-app notification listener checks every fifteen seconds.
+Reservations are free, with one active booking per user per event. QR passes use random ticket identifiers. Check-in accepts typed codes or input from a keyboard-style scanner. There is no built-in camera scanner. Counts represent admissions and do not track exits. Eligible live views stream changes during the event window and fall back to polling. The general inbox checks for announcements less often when quiet. See the [API guide](docs/api.md) for versioning, pagination, retries, rate limits and live updates.
 
 Type the venue address directly. Use an IANA time zone such as Asia/Kolkata when the venue differs from your device. Event start and end times must be on the same local day. The location selector and old cloud migration job have been removed.
 

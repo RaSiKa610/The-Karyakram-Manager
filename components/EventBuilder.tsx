@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { categories } from '@/lib/categories';
@@ -69,7 +70,7 @@ export function EventBuilder({
     setError('');
 
     try {
-      const res = await fetch(draft ? '/api/admin/events?draft=1' : '/api/admin/events', {
+      const res = await apiFetch(draft ? '/api/v1/admin/events?draft=1' : '/api/v1/admin/events', {
         method: 'POST',
         ...coverRequest(cover, {
           ...form,

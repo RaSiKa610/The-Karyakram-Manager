@@ -1,5 +1,7 @@
 'use client';
 
+import { useLiveEvent } from '@/components/useLiveEvent';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import type { LiveEvent } from '@/types/live';
@@ -7,23 +9,69 @@ import Link from 'next/link';
 import { useSession } from 'next-auth/react';
 import { EditCover } from '@/components/covers/CoverPicker';
 
+type Attendee = { id: string; user: { firstName: string; lastName: string }; _count: { checkIns: number } };
+function Roster({ id }: { id: string }) {
+  const [rows, setRows] = useState<Attendee[]>([]);
+  const [next, setNext] = useState<string | null>('');
+  const [pending, setPending] = useState(false);
+  const [failed, setFailed] = useState(false);
+  async function load() {
+    if (pending || next === null) return;
+    setPending(true);
+    try {
+      const res = await apiFetch(
+        '/api/v1/admin/events/' +
+          id +
+          '/attendees?limit=20' +
+          (next ? '&cursor=' + encodeURIComponent(next) : ''),
+      );
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      setRows((list) => list.concat(data.attendees));
+      setNext(res.meta.nextCursor);
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    } finally {
+      setPending(false);
+    }
+  }
+  return (
+    <section className="glass-card" style={{ padding: 24, marginTop: 24 }}>
+      <h2>Attendees</h2>
+      {rows.map((r) => (
+        <p key={r.id}>
+          {r.user.firstName} {r.user.lastName} · {r._count.checkIns ? 'Checked in' : 'Registered'}
+        </p>
+      ))}
+      {next === null && !rows.length && <p>No registrations yet.</p>}
+      {failed && <p role="alert">Could not load attendees.</p>}
+      {next !== null && (
+        <button className="btn btn-outline" onClick={load} disabled={pending}>
+          {pending ? 'Loading…' : rows.length ? 'Load more' : 'View attendees'}
+        </button>
+      )}
+    </section>
+  );
+}
 export default function EventManagementHub() {
   const { id } = useParams();
   const { data: session } = useSession();
   const [event, setEvent] = useState<LiveEvent['event'] | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const revision = useLiveEvent(String(id), 'operations', true);
   useEffect(() => {
     const fetchEvent = async () => {
-      const res = await fetch(`/api/admin/events/${id}/live`);
+      const res = await apiFetch(`/api/v1/admin/events/${id}/live`);
       if (res.ok) {
         const data: LiveEvent = await res.json();
         setEvent(data.event);
-      }
+      } else if (res.status === 403 || res.status === 401) setEvent(null);
       setLoading(false);
     };
     fetchEvent();
-  }, [id]);
+  }, [id, revision]);
 
   if (loading)
     return (
@@ -268,6 +316,7 @@ export default function EventManagementHub() {
           </p>
         </div>
       </div>
+      <Roster key={event.id} id={event.id} />
     </div>
   );
 }

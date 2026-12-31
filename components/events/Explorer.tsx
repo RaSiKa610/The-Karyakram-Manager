@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
+import { apiFetch } from '@/lib/api/client';
 import { signOut } from 'next-auth/react';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -62,11 +63,38 @@ import {
 
 type Props = {
   events: Item[];
+  nextCursor: string | null;
   viewer: { id: string; name?: string | null; role: string } | null;
   library: Library;
 };
 const icons = [LayoutGrid, List, CalendarDays, MapIcon];
-export default function Explorer({ events, viewer, library }: Props) {
+export default function Explorer({ events: initialEvents, nextCursor, viewer, library }: Props) {
+  const [events, setEvents] = useState(initialEvents);
+  const [cursor, setCursor] = useState(nextCursor);
+  const [fetching, setFetching] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const paging = useRef(false);
+  const fetchNext = async () => {
+    if (!cursor || paging.current) return;
+    paging.current = true;
+    setFetching(true);
+    setFailed(false);
+    try {
+      const res = await apiFetch('/api/v1/events?limit=48&cursor=' + encodeURIComponent(cursor));
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      setEvents((current) => [
+        ...new Map<string, Item>([...current, ...data.events].map((e) => [e.id, e])).values(),
+      ]);
+      setCursor(res.meta.nextCursor);
+    } catch {
+      setFailed(true);
+    } finally {
+      paging.current = false;
+      setFetching(false);
+    }
+  };
+
   const params = useSearchParams();
   const f = parse(new URLSearchParams(params.toString()));
   const scope = 'ke.' + (viewer?.id || 'guest');
@@ -127,6 +155,15 @@ export default function Explorer({ events, viewer, library }: Props) {
   const filtered = events.filter((e) => matches(e, f, saved, account) && (!group || group.includes(e)));
   const items = order(filtered, sort, rank, pos);
   const filteredMode = !!serialize({ ...f, view: 'Grid', sort: '' }) || f.view !== 'Grid' || !!f.sort;
+  // Searches, maps and alternate sort orders need all matching pages.
+  const nextRef = useRef(fetchNext);
+  useEffect(() => {
+    nextRef.current = fetchNext;
+  });
+  useEffect(() => {
+    if (!cursor || failed || fetching || offline) return;
+    if (filteredMode || limit >= items.length) void nextRef.current();
+  }, [cursor, failed, fetching, offline, filteredMode, limit, items.length]);
   const maps = items.some(point);
   const view = f.view === 'Map' && !maps ? 'List' : f.view;
   const folders = [...new Set(account?.flatMap((s) => s.collections))];
@@ -349,6 +386,16 @@ export default function Explorer({ events, viewer, library }: Props) {
           </button>
         </div>
       </header>
+      {fetching && (
+        <div className="alert" role="status">
+          Loading more events…
+        </div>
+      )}
+      {failed && (
+        <div className="alert" role="alert">
+          Some events could not be loaded. <button onClick={fetchNext}>Try again</button>
+        </div>
+      )}
       {offline && (
         <div className="alert" role="alert">
           You’re offline. Showing previously loaded events.
@@ -621,7 +668,8 @@ export default function Explorer({ events, viewer, library }: Props) {
               </div>
               <div className="count" ref={sentinel}>
                 <span role="status">
-                  Showing {Math.min(items.length, limit)} of {items.length} events
+                  Showing {Math.min(items.length, limit)} of {items.length}
+                  {cursor ? '+' : ''} events
                 </span>
                 {limit < items.length && (
                   <button className="chip" onClick={() => more(limit + 12)}>

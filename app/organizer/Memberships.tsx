@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api/client';
 import Link from 'next/link';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -15,7 +16,7 @@ export default function Memberships({ owner, duties, invites, delegates }: Props
   async function send(data: object) {
     setBusy(true);
     try {
-      const result = await fetch('/api/workspaces', {
+      const result = await apiFetch('/api/v1/workspaces', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),

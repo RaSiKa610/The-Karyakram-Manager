@@ -1,5 +1,4 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { api, sessionFor } from '@/lib/api/http';
 import { prisma } from '@/lib/prisma';
 import { z } from 'zod';
 
@@ -9,8 +8,8 @@ const change = z.object({
   collections: z.array(z.string().trim().min(1).max(48)).max(20).optional(),
   remind: z.boolean().optional(),
 });
-export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+async function handlePOST(req: Request) {
+  const session = await sessionFor(req);
   if (!session) return new Response(null, { status: 401 });
   if (req.headers.get('content-type')?.split(';')[0] !== 'application/json')
     return new Response(null, { status: 415 });
@@ -32,4 +31,8 @@ export async function POST(req: Request) {
     });
   }
   return new Response(null, { status: 204 });
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
 }

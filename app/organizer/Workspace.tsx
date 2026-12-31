@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api/client';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { signOut } from 'next-auth/react';
@@ -34,7 +35,7 @@ export default function Workspace({
     setError('');
     setMessage('');
     try {
-      const res = await fetch('/api/organizer', {
+      const res = await apiFetch('/api/v1/organizer', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(data),

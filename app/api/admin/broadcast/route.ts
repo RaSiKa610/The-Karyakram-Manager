@@ -1,14 +1,14 @@
+import { api, sessionFor } from '@/lib/api/http';
+import { once } from '@/lib/api/once';
 import { audience } from '@/lib/organizations/policy';
 import { canManage } from '@/lib/access';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
 
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -37,29 +37,31 @@ export async function POST(req: Request) {
 
     const personalizedMessage = `[${event?.name || 'Karyakram'}] ${message}`;
 
-    const broadcast = await prisma.broadcast.create({
-      data: {
-        eventId,
-        type,
-        message: personalizedMessage,
-      },
-    });
+    return await once(req, session.user.id, 'broadcast', { eventId, type, message }, async (tx) => {
+      const broadcast = await tx.broadcast.create({
+        data: {
+          eventId,
+          type,
+          message: personalizedMessage,
+        },
+      });
 
-    return NextResponse.json({ message: 'Royal Dispatch Broadcasted', broadcast });
+      return NextResponse.json({ message: 'Royal Dispatch Broadcasted', broadcast });
+    });
   } catch (error) {
     console.error('Broadcast error:', error);
     return NextResponse.json({ error: 'Failed to issue dispatch' }, { status: 500 });
   }
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   const { searchParams } = new URL(req.url);
   const eventId = searchParams.get('eventId');
 
   if (!eventId) return NextResponse.json({ error: 'Event ID required' }, { status: 400 });
 
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     if (!(await canManage(session.user, eventId))) {
       const member = await prisma.event.findFirst({
@@ -80,4 +82,11 @@ export async function GET(req: Request) {
   } catch (error) {
     return NextResponse.json({ error: 'Fetch failed' }, { status: 500 });
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
+}
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

@@ -1,8 +1,9 @@
+import { api, sessionFor } from '@/lib/api/http';
+import { createHash } from 'node:crypto';
+import { once } from '@/lib/api/once';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { z } from 'zod';
-import { authOptions } from '@/lib/auth';
-import { destination } from '@/lib/organizations/policy';
+import { destination, workspaceScope } from '@/lib/organizations/policy';
 import { prisma } from '@/lib/prisma';
 import { venueInstant } from '@/lib/time';
 import { features } from '@/lib/features';
@@ -33,8 +34,8 @@ const eventInput = z.object({
     .max(500),
 });
 
-export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+async function handlePOST(req: Request) {
+  const session = await sessionFor(req);
   if (!session) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
   const draft = new URL(req.url).searchParams.get('draft') === '1';
   if (!session.user.hasWorkspace && !draft)
@@ -75,29 +76,50 @@ export async function POST(req: Request) {
       );
     }
     const cover = await prepareCover(payload);
-    const event = await prisma.$transaction(async (tx) => {
-      const workspace = await destination(tx, session.user, organizationId, draft);
-      if (!workspace) return null;
-      return tx.event.create({
-        data: {
-          organizationId: workspace.id,
-          ...data,
-          ...cover.data,
-          ...(cover.upload ? { upload: { create: cover.upload } } : {}),
-          creatorId: session.user.id,
-          status: draft ? 'DRAFT' : 'UPCOMING',
-          date: new Date(date + 'T00:00:00Z'),
-          startTime: start,
-          endTime: end,
-          zones: { create: zones },
-        },
-      });
-    });
-    if (!event)
-      return NextResponse.json({ error: 'Select a workspace where you have permission.' }, { status: 403 });
-    return NextResponse.json({ event }, { status: 201 });
+    const image = cover.upload ? createHash('sha256').update(cover.upload.image).digest('hex') : null;
+    return await once(
+      req,
+      session.user.id,
+      'create-event',
+      { draft, event: parsed.data, cover: payload.cover, image },
+      async (tx) => {
+        const workspace = await destination(tx, session.user, organizationId, draft);
+        if (!workspace)
+          return NextResponse.json(
+            { error: 'Select a workspace where you have permission.' },
+            { status: 403 },
+          );
+        const event = await tx.event.create({
+          data: {
+            organizationId: workspace.id,
+            ...data,
+            ...cover.data,
+            ...(cover.upload ? { upload: { create: cover.upload } } : {}),
+            creatorId: session.user.id,
+            status: draft ? 'DRAFT' : 'UPCOMING',
+            date: new Date(date + 'T00:00:00Z'),
+            startTime: start,
+            endTime: end,
+            zones: { create: zones },
+          },
+        });
+        return NextResponse.json({ event }, { status: 201 });
+      },
+      async (tx) =>
+        !!(await tx.organization.findFirst({
+          where: {
+            ...workspaceScope(session.user.id, draft ? 'draft' : 'manage'),
+            ...(organizationId ? { id: organizationId } : { userId: session.user.id }),
+          },
+          select: { id: true },
+        })),
+    );
   } catch (error) {
     if (error instanceof CoverError) return NextResponse.json({ error: error.message }, { status: 400 });
     throw error;
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
 }

@@ -1,12 +1,11 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { api, sessionFor } from '@/lib/api/http';
 import { canManage } from '@/lib/access';
 import { managedEvents } from '@/lib/organizations/policy';
 import { prisma } from '@/lib/prisma';
 import { CoverError, prepareCover, readCoverForm } from '@/lib/coverUpload';
 
-export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+async function handlePUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await sessionFor(req);
   if (!session) return Response.json({ error: 'Sign in required.' }, { status: 401 });
   const { id } = await params;
   if (!(await canManage(session.user, id)))
@@ -40,4 +39,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     if (error instanceof CoverError) return Response.json({ error: error.message }, { status: 400 });
     throw error;
   }
+}
+
+export async function PUT(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return api(req, 'write', () => handlePUT(req, ctx));
 }

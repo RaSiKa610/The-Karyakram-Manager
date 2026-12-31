@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 import { useSession } from 'next-auth/react';
@@ -16,13 +17,21 @@ export default function RoyalDispatchListener() {
   useEffect(() => {
     if (status !== 'authenticated') return;
 
+    let delay = 15000,
+      stopped = false,
+      timer: ReturnType<typeof setTimeout> | undefined,
+      active = false;
     const pollSystem = async () => {
+      if (active || stopped || document.hidden || !navigator.onLine) return;
+      active = true;
+      clearTimeout(timer);
       try {
         // 1. Poll for Broadcasts
-        const alertRes = await fetch(`/api/user/alerts`);
+        const alertRes = await apiFetch(`/api/v1/user/alerts?limit=1`);
         if (alertRes.ok) {
           const alertData = await alertRes.json();
           const latest = alertData.dispatches[0];
+          delay = latest && latest.id !== dismissedId ? 15000 : Math.min(delay * 2, 120000);
           if (latest && latest.id !== dismissedId) {
             setLatestDispatch(latest);
             setVisible(true);
@@ -31,7 +40,7 @@ export default function RoyalDispatchListener() {
 
         // 2. Poll for Upcoming Duties (Staff Only)
         if (session?.user.hasDuties) {
-          const dutyRes = await fetch(`/api/staff/duties`);
+          const dutyRes = await apiFetch(`/api/v1/staff/duties`);
           if (dutyRes.ok) {
             const dutyData = await dutyRes.json();
             const now = new Date();
@@ -52,13 +61,23 @@ export default function RoyalDispatchListener() {
           }
         }
       } catch (err) {
-        console.error('System poll failed', err);
+        delay = Math.min(delay * 2, 120000);
+      } finally {
+        active = false;
+        if (!stopped) timer = setTimeout(pollSystem, delay);
       }
     };
-
-    pollSystem();
-    const interval = setInterval(pollSystem, 15000);
-    return () => clearInterval(interval);
+    void pollSystem();
+    window.addEventListener('karyakram:refresh', pollSystem);
+    window.addEventListener('online', pollSystem);
+    document.addEventListener('visibilitychange', pollSystem);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      window.removeEventListener('karyakram:refresh', pollSystem);
+      window.removeEventListener('online', pollSystem);
+      document.removeEventListener('visibilitychange', pollSystem);
+    };
   }, [id, dismissedId, notifiedDutyId, session, status]);
 
   if (!visible || (!latestDispatch && !upcomingDuty)) return null;

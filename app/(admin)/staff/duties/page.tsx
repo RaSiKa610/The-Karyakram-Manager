@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { eventTime } from '@/lib/time';
 import Link from 'next/link';
@@ -11,7 +12,7 @@ export default function StaffDutiesPage() {
   useEffect(() => {
     const fetchDuties = async () => {
       try {
-        const res = await fetch('/api/staff/duties');
+        const res = await apiFetch('/api/v1/staff/duties');
         if (res.ok) {
           const data = await res.json();
           setDuties(data.duties || []);

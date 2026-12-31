@@ -1,13 +1,12 @@
+import { api, sessionFor } from '@/lib/api/http';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const userId = session.user.id;
@@ -35,9 +34,9 @@ export async function POST(req: Request) {
   }
 }
 
-export async function GET(req: Request) {
+async function handleGET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     const userId = session.user.id;
@@ -58,4 +57,11 @@ export async function GET(req: Request) {
   } catch (error) {
     return NextResponse.json({ error: 'Fetch failed' }, { status: 500 });
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'write', () => handlePOST(req));
+}
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

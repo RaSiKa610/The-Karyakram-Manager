@@ -1,5 +1,7 @@
 'use client';
 
+import { useLiveEvent } from '@/components/useLiveEvent';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams } from 'next/navigation';
 
@@ -14,18 +16,24 @@ export default function StaffCheckInPortal() {
   const [loading, setLoading] = useState(false);
   const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const revision = useLiveEvent(String(id), canManage ? 'operations' : 'staff', zones.length > 0);
   useEffect(() => {
     const fetchZones = async () => {
-      const res = await fetch(`/api/admin/events/${id}/live`);
+      const res = await apiFetch(`/api/v1/admin/events/${id}/live`);
       if (res.ok) {
         const data = await res.json();
         setCanManage(data.canManage);
         setZones(data.zones);
-        if (data.zones.length > 0) setSelectedZone(data.zones[0].id);
+        setSelectedZone((prev) =>
+          data.zones.some((z: { id: string }) => z.id === prev) ? prev : (data.zones[0]?.id ?? ''),
+        );
+      } else if (res.status === 403 || res.status === 401) {
+        setZones([]);
+        setSelectedZone('');
       }
     };
     fetchZones();
-  }, [id]);
+  }, [id, revision]);
 
   const handleCheckIn = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -35,7 +43,7 @@ export default function StaffCheckInPortal() {
     setStatus(null);
 
     try {
-      const res = await fetch('/api/admin/check-in', {
+      const res = await apiFetch('/api/v1/admin/check-in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

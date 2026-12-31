@@ -1,3 +1,4 @@
+import { api } from '@/lib/api/http';
 import { Prisma } from '@prisma/client';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
@@ -22,7 +23,7 @@ const registration = z.object({
   intent: z.enum(['ATTEND', 'ORGANIZE', 'BOTH']).default('ATTEND'),
   role: z.literal('ATTENDEE').optional(),
 });
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   const parsed = registration.safeParse(await req.json().catch(() => null));
   if (!parsed.success)
     return Response.json({ error: 'Check your account details and verification code.' }, { status: 400 });
@@ -48,4 +49,8 @@ export async function POST(req: Request) {
       return Response.json({ error: 'Email or phone number already registered.' }, { status: 409 });
     return Response.json({ error: 'Could not create account.' }, { status: 500 });
   }
+}
+
+export async function POST(req: Request) {
+  return api(req, 'account', () => handlePOST(req));
 }

@@ -1,5 +1,7 @@
 'use client';
 
+import { useLiveEvent } from '@/components/useLiveEvent';
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import RoyalVenueMap from '@/components/admin/RoyalVenueMap';
@@ -20,7 +22,7 @@ export default function EventMapDashboard() {
     if (!broadcastMsg) return;
     setBroadcasting(true);
     try {
-      const res = await fetch('/api/admin/broadcast', {
+      const res = await apiFetch('/api/v1/admin/broadcast', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ eventId: id, type: broadcastType, message: broadcastMsg }),
@@ -38,13 +40,18 @@ export default function EventMapDashboard() {
     }
   };
 
+  const revision = useLiveEvent(String(id), 'operations', true);
   useEffect(() => {
     let cancelled = false;
     const fetchLiveStats = async () => {
       if (cancelled) return;
       try {
-        const res = await fetch(`/api/admin/events/${id}/live`);
+        const res = await apiFetch(`/api/v1/admin/events/${id}/live`);
         if (cancelled) return;
+        if (res.status === 403 || res.status === 401) {
+          setZones([]);
+          setEventData(null);
+        }
         if (res.ok) {
           const data = await res.json();
           if (cancelled) return;
@@ -59,13 +66,10 @@ export default function EventMapDashboard() {
     fetchLiveStats().finally(() => {
       if (!cancelled) setLoading(false);
     });
-    // Royal Polling - Near Real-time sync every 5 seconds
-    const interval = setInterval(fetchLiveStats, 5000);
     return () => {
       cancelled = true;
-      clearInterval(interval);
     };
-  }, [id]);
+  }, [id, revision]);
 
   if (loading)
     return (

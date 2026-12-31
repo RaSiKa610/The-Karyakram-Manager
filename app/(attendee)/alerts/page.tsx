@@ -1,5 +1,6 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
@@ -12,6 +13,25 @@ export default function AlertsInbox() {
   const [confirmations, setConfirmations] = useState<{ id: string; event: { name: string } }[]>([]);
   const [dispatches, setDispatches] = useState<any[]>([]);
   const [invitations, setInvitations] = useState<any[]>([]);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState(false);
+  async function older() {
+    if (!cursor || busy) return;
+    setBusy(true);
+    try {
+      const res = await apiFetch('/api/v1/user/alerts?cursor=' + encodeURIComponent(cursor));
+      if (!res.ok) throw Error();
+      const data = await res.json();
+      setDispatches((rows) => rows.concat(data.dispatches));
+      setCursor(res.meta.nextCursor);
+      setProblem(false);
+    } catch {
+      setProblem(true);
+    } finally {
+      setBusy(false);
+    }
+  }
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -23,13 +43,14 @@ export default function AlertsInbox() {
     const fetchAlerts = async () => {
       try {
         const [alertRes, inviteRes] = await Promise.all([
-          fetch('/api/user/alerts'),
-          fetch('/api/staff/respond'),
+          apiFetch('/api/v1/user/alerts'),
+          apiFetch('/api/v1/staff/respond'),
         ]);
 
         if (alertRes.ok) {
           const data = await alertRes.json();
           setDispatches(data.dispatches);
+          setCursor(alertRes.meta.nextCursor);
           setConfirmations(data.confirmations || []);
         }
 
@@ -117,7 +138,7 @@ export default function AlertsInbox() {
                 <div style={{ display: 'flex', gap: '1rem' }}>
                   <button
                     onClick={async () => {
-                      const res = await fetch('/api/staff/respond', {
+                      const res = await apiFetch('/api/v1/staff/respond', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ assignmentId: invite.id, status: 'ACCEPTED' }),
@@ -136,7 +157,7 @@ export default function AlertsInbox() {
                   </button>
                   <button
                     onClick={async () => {
-                      const res = await fetch('/api/staff/respond', {
+                      const res = await apiFetch('/api/v1/staff/respond', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/json' },
                         body: JSON.stringify({ assignmentId: invite.id, status: 'DECLINED' }),
@@ -251,6 +272,12 @@ export default function AlertsInbox() {
             );
           })}
         </div>
+      )}
+      {problem && <p role="alert">Could not retrieve older alerts. Please try again.</p>}
+      {cursor && (
+        <button className="btn btn-outline" disabled={busy} onClick={older}>
+          {busy ? 'Loading…' : 'Older announcements'}
+        </button>
       )}
     </div>
   );

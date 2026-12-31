@@ -1,12 +1,11 @@
+import { api, sessionFor } from '@/lib/api/http';
 export const dynamic = 'force-dynamic';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
-export async function GET() {
+async function handleGET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
     if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
 
     if (!session.user.hasDuties && session.user.role !== 'STAFF')
@@ -38,4 +37,8 @@ export async function GET() {
   } catch (error) {
     return NextResponse.json({ error: 'Fetch failed' }, { status: 500 });
   }
+}
+
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

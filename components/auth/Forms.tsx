@@ -1,4 +1,5 @@
 'use client';
+import { apiFetch } from '@/lib/api/client';
 import { useEffect, useState, useRef, type FormEvent, type KeyboardEvent } from 'react';
 import { getSession, signIn, signOut } from 'next-auth/react';
 import {
@@ -56,9 +57,9 @@ const captions = {
   ],
   success: ['Welcome to Karyakram!', 'Your email is verified and your account is ready.'],
 };
-const challenges = '/api/auth/challenge';
+const challenges = '/api/v1/auth/challenge';
 async function post(url: string, body: object) {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
@@ -228,7 +229,7 @@ export default function Forms({
       if (step === 'otp') {
         if (method === 'login') await authenticate();
         if (method === 'register') {
-          await post('/api/auth/register', {
+          await post('/api/v1/auth/register', {
             firstName: first,
             lastName: last,
             email,

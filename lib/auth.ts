@@ -94,6 +94,8 @@ export const authOptions: NextAuthOptions = {
         });
         session.user.hasWorkspace = actor.organizer?.status === 'ACTIVE' || actor.memberships.length > 0;
         session.user.hasDuties = actor.staffAssignments.length > 0;
+        session.user.sessionVersion = token.sessionVersion;
+        session.user.validUntil = token.validUntil;
         session.user.role = token.role;
         session.user.id = token.id;
         session.user.intent = token.intent;

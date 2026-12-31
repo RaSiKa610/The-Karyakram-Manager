@@ -351,3 +351,19 @@ model StaffDuty {
 
   @@index([assignmentId, startTime])
 }
+
+model ApiBucket {
+ key String @id
+ tokens Float
+ touched DateTime @db.Timestamptz(3)
+ consumed Boolean
+ @@index([touched])
+}
+model ApiReceipt {
+ key String @id
+ fingerprint String
+ status Int
+ body Json @db.JsonB
+ expires DateTime @db.Timestamptz(3)
+ @@index([expires])
+}

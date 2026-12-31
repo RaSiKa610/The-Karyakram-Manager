@@ -17,6 +17,20 @@ Karyakram lets people discover and attend events, publish an event for an organi
 | 0.11 Recovery | Restore every application backup to an isolated database and compare table contents. A failed pre-migration check blocks the change. |
 | 0.12 Retention | Keep 7 daily, 4 weekly and 3 pre-migration copies per local database. |
 
+## API and communication
+
+| Decision | Implementation |
+| --- | --- |
+| 0.13 Delivery | REST for application requests, selective SSE for active event views and adaptive polling fallback |
+| 0.14 Versioning | URL prefix `/api/v1` for application routes with legacy compatibility |
+| 0.15 Responses | Standard success or error objects with contextual metadata |
+| 0.16 Pagination | Cursors for events, attendees and announcements. Page numbers for reports and administration |
+| 0.17 Idempotency | User-scoped request keys, PostgreSQL transaction locks, saved receipts and existing integrity constraints |
+| 0.18 Rate limiting | Token buckets with a distinct burst and refill rate for each operation |
+| 0.19 Storage | PostgreSQL holds shared token balances. The worker removes expired entries. |
+
+See the [API guide](api.md) for request details, stream eligibility and local configuration.
+
 ## Who can do what
 
 | Context | Access |
@@ -44,4 +58,4 @@ The launcher recognizes the previous application schema and existing workspace i
 
 Run `npm run build` followed by `npm run test:local`. Tests use separate ports and data. In a separate development environment, `npm run jobs -- --once` processes up to 100 queued jobs and exits.
 
-Before claiming capacity, benchmark both traffic spread over many events and a burst for the same event. Record throughput, p95 latency, errors, lock waits and final seat counts. Discovery still loads the matching catalogue for client-side filtering. Inspect representative queries with `EXPLAIN (ANALYZE, BUFFERS)` on test data before adding specialized indexes or further caches.
+Before claiming capacity, benchmark both traffic spread over many events and a burst for the same event. Record throughput, p95 latency, errors, lock waits and final seat counts. Discovery loads cursor pages and may fetch the entire catalogue for client-side filtering or alternate sorting. Inspect representative queries with `EXPLAIN (ANALYZE, BUFFERS)` on test data before adding specialized indexes or further caches.

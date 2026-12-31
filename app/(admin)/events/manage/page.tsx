@@ -1,16 +1,20 @@
-import { managedEvents } from '@/lib/organizations/policy';
+import { reports } from '@/lib/api/pages';
 import { requireOrganizer } from '@/lib/access';
 import { eventDate } from '@/lib/time';
-import { prisma } from '@/lib/prisma';
 import Link from 'next/link';
 
-export default async function ManageEventsPage() {
+export default async function ManageEventsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
   const { user } = await requireOrganizer();
-  const events = await prisma.event.findMany({
-    where: managedEvents(user),
-    include: { organization: { select: { name: true } } },
-    orderBy: { date: 'desc' },
-  });
+  const number = Number((await searchParams).page);
+  const { events, meta } = await reports(
+    user,
+    Number.isInteger(number) && number > 0 && number <= 100000 ? number : 1,
+    20,
+  );
 
   return (
     <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
@@ -24,7 +28,7 @@ export default async function ManageEventsPage() {
       >
         <div>
           <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Manage Events</h1>
-          <p style={{ color: 'var(--text-secondary)' }}>View and manage all karyakrams you have created.</p>
+          <p style={{ color: 'var(--text-secondary)' }}>View and manage events across your workspaces.</p>
         </div>
         <Link href="/events/new" className="btn btn-primary">
           + New Event
@@ -138,6 +142,11 @@ export default async function ManageEventsPage() {
             )}
           </tbody>
         </table>
+        <nav aria-label="Report pages" style={{ display: 'flex', gap: 18, padding: 16 }}>
+          {meta.page > 1 && <Link href={'?page=' + (meta.page - 1)}>Previous</Link>}
+          <span>{meta.total} events</span>
+          {meta.page < meta.pages && <Link href={'?page=' + (meta.page + 1)}>Next</Link>}
+        </nav>
       </div>
     </div>
   );

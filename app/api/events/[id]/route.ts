@@ -1,10 +1,9 @@
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
+import { api, sessionFor } from '@/lib/api/http';
 import { canManage } from '@/lib/access';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 
-export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+async function handleGET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const event = await prisma.event.findUnique({
       where: { id: (await params).id },
@@ -42,13 +41,23 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: 'Event not found' }, { status: 404 });
     }
 
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
+    const registered =
+      !!session &&
+      !!(await prisma.registration.findFirst({
+        where: { eventId: event.id, userId: session.user.id, status: 'APPROVED' },
+        select: { id: true },
+      }));
     return NextResponse.json(
-      { event: { ...event, canManage: !!session && (await canManage(session.user, event.id)) } },
+      { event: { ...event, registered, canManage: !!session && (await canManage(session.user, event.id)) } },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (error) {
     console.error('Error fetching event:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
+}
+
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return api(req, 'browse', () => handleGET(req, ctx));
 }

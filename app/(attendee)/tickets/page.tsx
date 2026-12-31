@@ -1,9 +1,10 @@
 'use client';
 
+import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
 import { useSession } from 'next-auth/react';
 import { useRouter } from 'next/navigation';
-import CoverArt from '@/components/covers/CoverArt'
+import CoverArt from '@/components/covers/CoverArt';
 import Link from 'next/link';
 import { eventDate, eventTime } from '@/lib/time';
 import QRCode from 'qrcode';
@@ -22,7 +23,7 @@ export default function TicketsPage() {
 
     const fetchTickets = async () => {
       try {
-        const res = await fetch('/api/user/tickets');
+        const res = await apiFetch('/api/v1/user/tickets');
         if (res.ok) {
           const data = await res.json();
           // Generate QR codes for each ticket
@@ -85,8 +86,8 @@ export default function TicketsPage() {
                 flexWrap: 'wrap',
               }}
             >
-              <div style={{flex:'1 0 100%',height:'clamp(120px,21vw,210px)',position:'relative'}}>
-                <CoverArt event={reg.event} fill/>
+              <div style={{ flex: '1 0 100%', height: 'clamp(120px,21vw,210px)', position: 'relative' }}>
+                <CoverArt event={reg.event} fill />
               </div>
               {/* Left Side: Ticket Details */}
               <div

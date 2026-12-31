@@ -1,13 +1,12 @@
+import { api, sessionFor } from '@/lib/api/http';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth/next';
-import { authOptions } from '@/lib/auth';
 import { prisma } from '@/lib/prisma';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+async function handleGET(req: Request) {
   try {
-    const session = await getServerSession(authOptions);
+    const session = await sessionFor(req);
 
     if (!session) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
@@ -17,7 +16,8 @@ export async function GET() {
 
     const registrations = await prisma.registration.findMany({
       where: {
-        userId, status:'APPROVED',
+        userId,
+        status: 'APPROVED',
       },
       include: {
         event: true,
@@ -32,4 +32,8 @@ export async function GET() {
     console.error('Error fetching tickets:', error);
     return NextResponse.json({ error: 'Internal Server Error' }, { status: 500 });
   }
+}
+
+export async function GET(req: Request) {
+  return api(req, 'browse', () => handleGET(req));
 }

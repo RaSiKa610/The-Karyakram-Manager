@@ -1,15 +1,15 @@
+import { api, sessionFor } from '@/lib/api/http';
+import { once } from '@/lib/api/once';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
 import { z } from 'zod';
-import { authOptions } from '@/lib/auth';
 import { gateScope } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 
 const code = z.string().trim().min(1).max(512);
 const admission = z.object({ ticketCode: code, zoneId: code, eventId: code });
 
-export async function POST(req: Request) {
-  const session = await getServerSession(authOptions);
+async function handlePOST(req: Request) {
+  const session = await sessionFor(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const parsed = admission.safeParse(await req.json().catch(() => null));
   if (!parsed.success)
@@ -21,7 +21,7 @@ export async function POST(req: Request) {
       { error: 'Check-in requires organizer access or an active shift in this zone.' },
       { status: 403 },
     );
-  return prisma.$transaction(async (tx) => {
+  return once(req, session.user.id, 'scan', parsed.data, async (tx) => {
     // Lock the pass even when two different gates scan it simultaneously.
     await tx.$queryRaw`SELECT registration_id FROM "Registration" WHERE event_id = ${eventId} AND qr_code_url = ${ticketCode} FOR UPDATE`;
     const registration = await tx.registration.findFirst({
@@ -65,4 +65,8 @@ export async function POST(req: Request) {
       currentOccupancy,
     });
   });
+}
+
+export async function POST(req: Request) {
+  return api(req, 'scan', () => handlePOST(req));
 }

@@ -1,7 +1,9 @@
+import { api } from '@/lib/api/http';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '@/lib/prisma';
-import { allowed, consume, issue, invalidCode } from '@/lib/challenge';
+import { takeToken } from '@/lib/api/limits';
+import { consume, issue, invalidCode } from '@/lib/challenge';
 import { sendAccountMail } from '@/lib/accountMail';
 
 const schema = z.object({
@@ -12,7 +14,7 @@ const schema = z.object({
   method: z.enum(['link', 'code']).optional(),
 });
 const fail = (error: string, status = 400) => Response.json({ error }, { status });
-export async function POST(req: Request) {
+async function handlePOST(req: Request) {
   if (!req.headers.get('content-type')?.startsWith('application/json')) return fail('Use JSON.');
   const parsed = schema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return fail('Enter a valid email address.');
@@ -54,12 +56,15 @@ export async function POST(req: Request) {
     ).catch(() => {});
     return Response.json({ ok: true });
   }
-  if (
-    !(await allowed('resend:' + email + ':' + action, 1, 30)) ||
-    !(await allowed('send:' + email, 12, 3600)) ||
-    !(await allowed('total-sends', 100, 3600))
-  )
-    return fail('Please wait before requesting another email.', 429);
+  const wait =
+    (await takeToken('auth:resend:' + email + ':' + action, 1, 30)) ||
+    (await takeToken('auth:send:' + email, 12, 3600)) ||
+    (await takeToken('auth:total-sends', 100, 3600));
+  if (wait)
+    return Response.json(
+      { error: 'Please wait before requesting another email.' },
+      { status: 429, headers: { 'Retry-After': String(wait) } },
+    );
   const existing = await prisma.user.findFirst({
     where: { email: { equals: email, mode: 'insensitive' } },
     select: { id: true },
@@ -76,4 +81,8 @@ export async function POST(req: Request) {
     return fail('Could not send email. Check the mail service and try again shortly.', 503);
   }
   return Response.json({ ok: true });
+}
+
+export async function POST(req: Request) {
+  return api(req, 'account', () => handlePOST(req));
 }

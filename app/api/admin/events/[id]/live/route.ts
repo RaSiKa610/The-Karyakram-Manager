@@ -1,12 +1,11 @@
+import { api, sessionFor } from '@/lib/api/http';
 import type { LiveEvent } from '@/types/live';
 import { NextResponse } from 'next/server';
-import { getServerSession } from 'next-auth';
-import { authOptions } from '@/lib/auth';
 import { gateScope } from '@/lib/access';
 import { prisma } from '@/lib/prisma';
 
-export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  const session = await getServerSession(authOptions);
+async function handleGET(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const session = await sessionFor(req);
   if (!session) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const { id } = await params;
   const scope = await gateScope(session.user, id);
@@ -36,4 +35,8 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
     event: { ...event, checkedIn: _count.checkIns },
     zones,
   } satisfies LiveEvent);
+}
+
+export async function GET(req: Request, ctx: { params: Promise<{ id: string }> }) {
+  return api(req, 'browse', () => handleGET(req, ctx));
 }

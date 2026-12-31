@@ -1,3 +1,4 @@
+import { takeToken } from './api/limits';
 import { createHmac, randomBytes, randomInt } from 'node:crypto';
 import { prisma } from './prisma';
 import { sendAccountMail } from './accountMail';
@@ -11,14 +12,7 @@ function digest(key: string, value: string) {
     .digest('hex');
 }
 export async function allowed(key: string, limit: number, seconds: number) {
-  const id = digest('limit', key);
-  await prisma.authLimit.deleteMany({ where: { until: { lte: new Date() } } });
-  const row = await prisma.authLimit.upsert({
-    where: { key: id },
-    update: { count: { increment: 1 } },
-    create: { key: id, until: new Date(Date.now() + seconds * 1000) },
-  });
-  return row.count <= limit;
+  return (await takeToken('auth:' + key, limit, seconds)) === 0;
 }
 export async function issue(email: string, purpose: Purpose) {
   const token =
