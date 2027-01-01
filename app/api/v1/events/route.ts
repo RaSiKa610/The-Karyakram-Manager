@@ -1,19 +1,27 @@
 import { api, fail, page, sessionFor } from '@/lib/api/http';
-import { cursorParams, discover } from '@/lib/api/pages';
-import { prisma } from '@/lib/prisma';
-export function GET(req: Request) {
+import { discover, discoveryQuery, QueryError } from '@/lib/discovery/query';
+import { parse } from '@/components/events/model';
+
+function search(req: Request) {
   return api(req, 'browse', async () => {
-    const query = cursorParams(req);
-    if (!query) return fail('Invalid event cursor or limit.');
-    const session = await sessionFor(req);
-    const saved = session
-      ? await prisma.savedEvent.findMany({ where: { userId: session.user.id }, select: { eventId: true } })
-      : [];
-    const { items, meta } = await discover(
-      saved.map((s) => s.eventId),
-      query.limit,
-      query.after,
-    );
-    return page({ events: items }, meta);
+    const params = new URL(req.url).searchParams;
+    if (params.has('page')) return fail('Use a cursor to load more events.');
+    if (req.method === 'POST' && !req.headers.get('content-type')?.startsWith('application/json'))
+      return fail('Expected JSON.', 415);
+    const body =
+      req.method === 'POST'
+        ? await req.json()
+        : { filters: parse(params), limit: Number(params.get('limit') ?? 24), cursor: params.get('cursor') };
+    const query = discoveryQuery.safeParse(body);
+    if (!query.success) return fail('Check your filters, location or search length.');
+    try {
+      const { meta, ...data } = await discover(query.data, (await sessionFor(req))?.user.id);
+      return page(data, meta);
+    } catch (error) {
+      if (error instanceof QueryError) return fail(error.message);
+      throw error;
+    }
   });
 }
+export const GET = search;
+export const POST = search;

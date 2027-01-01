@@ -9,12 +9,14 @@ export function Calendar({
   select,
   chosen,
   minimum,
+  counts,
 }: {
   items: Item[];
   render?: (e: Item) => ReactNode;
   select?: (s: string) => void;
   chosen?: string;
   minimum?: string;
+  counts?: Record<string, number>;
 }) {
   const [day, setDay] = useState(chosen || items[0]?.localDate || minimum || iso(new Date()));
   const [week, setWeek] = useState(false);
@@ -68,7 +70,7 @@ export function Calendar({
           <span key={d}>{d}</span>
         ))}
         {all.map((d) => {
-          const n = items.filter((e) => e.localDate === d).length;
+          const n = counts?.[d] ?? items.filter((e) => e.localDate === d).length;
           return (
             <button
               key={d}
@@ -92,7 +94,9 @@ export function Calendar({
           <h3>
             {inDay.length
               ? new Date(day).toLocaleDateString('en-IN', { dateStyle: 'medium', timeZone: 'UTC' })
-              : 'No events on this date'}
+              : counts?.[day]
+                ? 'Load more events to see this date'
+                : 'No events on this date'}
           </h3>
           <div className="listing">{inDay.map(render)}</div>
           {!!visible.length && (

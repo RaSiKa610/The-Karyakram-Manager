@@ -1,4 +1,5 @@
 import { api, sessionFor } from '@/lib/api/http';
+import { similar } from '@/lib/discovery/refresh';
 import { canManage } from '@/lib/access';
 import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
@@ -49,7 +50,22 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
         select: { id: true },
       }));
     return NextResponse.json(
-      { event: { ...event, registered, canManage: !!session && (await canManage(session.user, event.id)) } },
+      {
+        event: {
+          ...event,
+          related: await similar(prisma, event.id),
+          personalize:
+            !session ||
+            (
+              await prisma.discoveryProfile.findUnique({
+                where: { userId: session.user.id },
+                select: { enabled: true },
+              })
+            )?.enabled !== false,
+          registered,
+          canManage: !!session && (await canManage(session.user, event.id)),
+        },
+      },
       { headers: { 'Cache-Control': 'private, no-store' } },
     );
   } catch (error) {

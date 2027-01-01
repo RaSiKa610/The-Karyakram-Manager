@@ -43,6 +43,7 @@ model User {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   // Relations
+  discovery        DiscoveryProfile?
   preferences      UserPreference?
   savedEvents      SavedEvent[]
   createdEvents    Event[]           @relation("CreatedEvents")
@@ -169,6 +170,8 @@ model Event {
   coverY            Int         @default(50) @map("cover_y")
   coverZoom         Int         @default(100) @map("cover_zoom")
   coverShade        Int         @default(0) @map("cover_shade")
+  discovery         DiscoveryRank?
+  signals           DiscoverySignal[]
   upload            EventCover?
 
   creatorId String @map("created_by")
@@ -398,4 +401,37 @@ model ApiReceipt {
 model EnvironmentBinding {
  id Int @id
  name String
+}
+
+model DiscoverySignal {
+  eventId String
+  event Event @relation(fields:[eventId],references:[id],onDelete:Cascade)
+  hour DateTime @db.Timestamptz(3)
+  kind String
+  count Int @default(1)
+  @@id([eventId,hour,kind])
+  @@index([hour])
+}
+
+model DiscoveryDedup {
+  key String @id
+  expires DateTime @db.Timestamptz(3)
+  @@index([expires])
+}
+
+model DiscoveryRank {
+  eventId String @id
+  event Event @relation(fields:[eventId],references:[id],onDelete:Cascade)
+  trend Float @default(0)
+  related String[] @default([])
+  relatedAt DateTime? @db.Timestamptz(3)
+}
+
+model DiscoveryProfile {
+  userId String @id
+  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
+  enabled Boolean @default(true)
+  peers String[] @default([])
+  refreshed DateTime? @db.Timestamptz(3)
+  @@index([refreshed])
 }

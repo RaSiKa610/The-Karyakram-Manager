@@ -5,7 +5,8 @@ import { getServerSession } from 'next-auth';
 import { ArrowUpRight } from 'lucide-react';
 import { authOptions } from '@/lib/auth';
 import { isOrganizer } from '@/lib/access';
-import { upcomingEvents, accountLibrary } from '@/lib/upcomingEvents';
+import { discover, discoveryQuery } from '@/lib/discovery/query';
+import { accountLibrary } from '@/lib/upcomingEvents';
 import { HomeHeader, Hero } from '@/components/home/Opening';
 import Discovery from '@/components/home/Discovery';
 import '@/components/home/home.css';
@@ -17,7 +18,10 @@ export const dynamic = 'force-dynamic';
 const lamp = readFileSync(join(process.cwd(), 'public/covers/deepam.svg'), 'utf8');
 
 export default async function Home() {
-  const [session, events] = await Promise.all([getServerSession(authOptions), upcomingEvents()]);
+  const [session, page] = await Promise.all([
+    getServerSession(authOptions),
+    discover(discoveryQuery.parse({ limit: 6, off: true })),
+  ]);
   const library = await accountLibrary(session?.user.id);
   const organizer = !!session && isOrganizer(session.user);
   return (
@@ -30,7 +34,11 @@ export default async function Home() {
       <Hero>
         <div dangerouslySetInnerHTML={{ __html: lamp }} />
       </Hero>
-      <Discovery events={events} initial={session ? library.saved : null}>
+      <Discovery
+        events={page.events}
+        locations={Object.keys(page.meta.cities).sort()}
+        initial={session ? library.saved : null}
+      >
         <section className="part dark closeup" id="km-organize" aria-labelledby="organize-heading">
           <div className="wrap invite">
             <div>

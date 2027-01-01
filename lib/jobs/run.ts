@@ -1,3 +1,4 @@
+import { refreshDiscovery } from '../discovery/refresh';
 import { sweep } from '../media/assets';
 import { processMedia } from '../media/process';
 import type { PrismaClient } from '@prisma/client';
@@ -25,6 +26,7 @@ export async function runJobs(db: PrismaClient, once = false) {
   await Promise.all([
     loop(() => processJobs(db, 100), 2000, once),
     loop(() => processMedia(db), 2000, once),
+    loop(() => refreshDiscovery(db), 15 * 60000, once),
     loop(
       async () => {
         await db.apiReceipt.deleteMany({ where: { expires: { lt: new Date() } } });

@@ -3,7 +3,8 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { ArrowUpRight, Bookmark, CalendarDays, MapPin, X } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { search } from '@/components/events/useDiscovery';
+import { useEffect, useState, type ReactNode } from 'react';
 import CoverArt from '@/components/covers/CoverArt';
 import { categories } from '@/lib/categories';
 import { useLibrary } from '@/components/events/useLibrary';
@@ -28,10 +29,12 @@ function Save({ event, saved, onToggle }: { event: UpcomingEvent; saved: boolean
 
 export default function Discovery({
   events,
+  locations,
   initial,
   children,
 }: {
   events: UpcomingEvent[];
+  locations: string[];
   initial: Library['saved'] | null;
   children: ReactNode;
 }) {
@@ -44,14 +47,31 @@ export default function Discovery({
   const [organizer, setOrganizer] = useState(false);
   const signedIn = initial !== null;
   const { saved, change } = useLibrary(initial);
-  const locations = [...new Set(events.map((e) => e.location))].sort();
-  const matches = events.filter(
-    (e) =>
-      (!category || category === e.category) &&
-      (!location || location === e.location) &&
-      windows[when].matches(e) &&
-      (!onlySaved || saved.includes(e.id)),
-  );
+  const [results, setResults] = useState(events);
+  const filters = {
+    category: category ? [category] : [],
+    when: when ? windows[when].name : '',
+    city: location ? [location] : [],
+    saved: onlySaved,
+  };
+  const key = JSON.stringify({
+    filters,
+    guest: onlySaved && !signedIn ? saved.slice(-500) : [],
+    off: true,
+    limit: 6,
+  });
+  const filtered = !!(category || location || when || onlySaved);
+  useEffect(() => {
+    if (!filtered) return;
+    const controller = new AbortController();
+    search(JSON.parse(key), controller.signal)
+      .then((data) => setResults(data.events))
+      .catch(() => {
+        if (!controller.signal.aborted) setMessage('Could not refresh events. Please retry.');
+      });
+    return () => controller.abort();
+  }, [key, filtered]);
+  const matches = filtered ? results : events;
   const spotlight = events.slice(0, 3);
   async function save(e: UpcomingEvent) {
     const remove = saved.includes(e.id);
@@ -232,7 +252,12 @@ export default function Discovery({
               className="link"
               href={
                 '/events?' +
-                new URLSearchParams({ category, city: location, when: when ? windows[when].name : '' })
+                new URLSearchParams({
+                  category,
+                  city: location,
+                  when: when ? windows[when].name : '',
+                  saved: onlySaved ? '1' : '',
+                })
               }
             >
               View All Events <ArrowUpRight className="pic" aria-hidden />

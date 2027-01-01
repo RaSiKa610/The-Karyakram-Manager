@@ -37,6 +37,10 @@ For actual email delivery outside the demo, configure AUTH_MAIL=brevo, BREVO_API
 
 Organizer and dual accounts can create private drafts from **Workspace**. Completing the profile with a verified email activates publishing. An existing organizer name sends the profile to **Reviews** for an administrator to check. This checks email ownership and profile completion only. It does not certify the organizer's legal identity. To invite a registered attendee as staff, search for their full verified email address. They accept in **Alerts**.
 
+## Event discovery
+
+Search in English, Hindi or Marathi, try a spelling variation, or narrow the results by city, date and accessible features. Enable location to sort by distance and select a radius. In **Preferences** you can change interests, clear recent views and searches, or turn off personalization. See [search and discovery](docs/discovery.md) for scoring, privacy and test instructions. PostgreSQL needs the pg_trgm extension for migration 0006.
+
 ## Event covers
 
 When creating an event, keep the category default, choose Kamal or Utsav, or upload a still JPG, PNG or WebP up to 5 MB and 32 megapixels. Preview the cover on desktop and mobile. For an existing event, the owner, a workspace manager or an administrator can open **Edit cover**, adjust the framing, zoom and shading, then select **Save cover**. **Restore default** returns to the category artwork when saved.
@@ -72,6 +76,7 @@ npm run typecheck
 npm run build
 npm run test:local
 npm run test:media
+npm run test:discovery
 npm run test:reliability
 ```
 

@@ -37,13 +37,14 @@ export type Library = Awaited<ReturnType<typeof accountLibrary>>;
 // Only a signed-in viewer's own bookmarks may bring archived events into discovery.
 export async function upcomingEvents(
   savedIds: string[] = [],
-  paging?: { limit: number; after?: { time: Date; id: string } },
+  paging?: { ids?: string[]; limit: number; after?: { time: Date; id: string } },
 ) {
   const after = paging?.after;
   const now = new Date();
   const events = await prisma.event.findMany({
     ...(paging ? { take: paging.limit + 1 } : {}),
     where: {
+      ...(paging?.ids ? { id: { in: paging.ids } } : {}),
       ...(after
         ? {
             AND: [

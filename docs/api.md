@@ -8,14 +8,14 @@ Successful JSON requests return `{ "success": true, "data": ... }`. Collection e
 
 | GET path under /api/v1 | Access | Result |
 | --- | --- | --- |
-| `/events?limit=24` | Public | Upcoming events in start-time order, plus the signed-in viewer's own saved archive |
+| `/events?limit=24` | Public | Upcoming events in start-time order. For a signed-in viewer’s saved archive use `?saved=1&archive=1` |
 | `/events/{id}` | Public, except drafts | Event details with viewer-specific flags |
 | `/admin/events/{id}/attendees` | Event management | Approved registrations, names and check-in counts |
 | `/user/alerts` | Signed-in viewer | Announcements in reverse chronological order and the ten latest booking confirmations |
 | `/admin/reports?page=1&limit=20` | Organizers and administrators | Scoped event totals and attendance by event |
 | `/events/{id}/updates?view=staff` | Event-specific | Live window, streaming availability and latest announcement |
 
-For events, attendees and announcements, send the opaque `meta.nextCursor` back as `cursor` until it is null. A timestamp plus ID breaks ties. Pages default to 24 items. Reports use page numbers starting at one, with total rows and page count. The maximum page size is 100. The first discovery screen loads up to 48 events. Filters, maps and alternate sort orders can still pull the remaining pages to calculate results in the browser.
+For events, attendees and announcements, send the opaque `meta.nextCursor` back as `cursor` until it is null. Start time and ID resolve ties in discovery. Pages default to 24 items with a maximum of 100. Reports use numbered pages starting at one with totals. Discovery accepts GET filters such as `?q=music&city=Pune&open=1` and a read-only JSON POST to the same route. Keep the same search, user and preferences when passing a cursor. See [discovery](discovery.md) for examples and privacy controls.
 
 ## Safe retries
 

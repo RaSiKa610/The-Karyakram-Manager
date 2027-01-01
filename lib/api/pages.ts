@@ -1,6 +1,5 @@
 import { prisma } from '../prisma';
 import { managedEvents, type Actor } from '../organizations/policy';
-import { upcomingEvents } from '../upcomingEvents';
 
 type Position = { time: Date; id: string };
 export function cursorParams(req: Request) {
@@ -39,10 +38,6 @@ export function slicePage<T extends { id: string }>(rows: T[], limit: number, ti
   return { items, meta: { limit, nextCursor, hasMore: !!nextCursor } };
 }
 
-export async function discover(savedIds: string[], limit = 48, after?: Position) {
-  const rows = await upcomingEvents(savedIds, { limit, after });
-  return slicePage(rows, limit, (e) => e.start);
-}
 export async function reports(user: Actor, page: number, limit: number) {
   const where = managedEvents(user);
   const [total, events] = await prisma.$transaction(

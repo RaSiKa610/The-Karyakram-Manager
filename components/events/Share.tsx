@@ -1,3 +1,4 @@
+import { activity } from './activity';
 import { useState } from 'react';
 import { Copy, Download, Share2 } from 'lucide-react';
 import { coverSource } from '@/lib/covers';
@@ -66,6 +67,9 @@ export function Share({ event, ids }: { event?: Item; ids: string[] }) {
     location.origin +
     '/events' +
     (event ? '/' + event.id : '?' + new URLSearchParams(ids.map((id) => ['ids', id])).toString());
+  const shared = () => {
+    if (event) activity(event.id, 'share');
+  };
   const title = event?.name || 'My Karyakram selection';
   const link = encodeURIComponent(url),
     text = encodeURIComponent(title);
@@ -85,6 +89,7 @@ export function Share({ event, ids }: { event?: Item; ids: string[] }) {
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(url);
+              shared();
               setMessage('Link copied');
             } catch {
               setMessage('Select and copy the link below.');
@@ -96,7 +101,12 @@ export function Share({ event, ids }: { event?: Item; ids: string[] }) {
         {typeof navigator.share === 'function' && (
           <button
             className="chip"
-            onClick={() => navigator.share({ title, url }).catch(() => setMessage('Sharing cancelled'))}
+            onClick={() =>
+              navigator
+                .share({ title, url })
+                .then(shared)
+                .catch(() => setMessage('Sharing cancelled'))
+            }
           >
             <Share2 /> Share
           </button>
@@ -105,7 +115,7 @@ export function Share({ event, ids }: { event?: Item; ids: string[] }) {
       <input readOnly aria-label="Event link" value={url} onFocus={(e) => e.target.select()} />
       <div className="row wrap">
         {Object.entries(channels).map(([key, href]) => (
-          <a key={key} className="chip" href={href} target="_blank" rel="noreferrer">
+          <a key={key} onClick={shared} className="chip" href={href} target="_blank" rel="noreferrer">
             {key} ↗
           </a>
         ))}

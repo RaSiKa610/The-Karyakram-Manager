@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useEffect, useState, useRef } from 'react';
 import {
   Search as Lens,
   CalendarDays,
@@ -8,18 +8,20 @@ import {
   History,
   SlidersHorizontal,
 } from 'lucide-react';
-import { initial, matches, remember, stored, type Item, type Filters } from './model';
+import { search } from './useDiscovery';
+import { recent as history, logRecent } from './activity';
+import { remember, type Item, type Filters } from './model';
 import CoverArt from '@/components/covers/CoverArt';
 export function Search({
   f,
   change,
-  items,
+  off,
   panel,
   scope,
 }: {
   f: Filters;
   change: (p: Partial<Filters>) => void;
-  items: Item[];
+  off: boolean;
   panel: (s: string) => void;
   scope: string;
 }) {
@@ -29,20 +31,39 @@ export function Search({
   const input = useRef<HTMLInputElement>(null);
   const key = scope + '.search';
   const [recent, update] = useState<string[]>([]);
-  const results = items.filter((e) => matches(e, { ...initial, q: query }, [], null)).slice(0, 5);
+  const [suggestions, suggest] = useState<{ query: string; results: Item[] }>({ query: '', results: [] });
+  const results = suggestions.query === query ? suggestions.results : [];
+  useEffect(() => {
+    if (!expanded || !query.trim()) return;
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () =>
+        search({ filters: { q: query }, limit: 5, off: true }, controller.signal)
+          .then((data) => suggest({ query, results: data.events }))
+          .catch(() => {}),
+      220,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [expanded, query]);
   const entries = query.trim() ? results.map((e) => e.name) : recent;
   function save(list: string[]) {
     update(list);
-    remember(key, list);
+    remember(
+      key,
+      history(key).filter((x) => list.includes(x.value)),
+    );
   }
   function submit(s: string) {
     const q = s.trim();
-    if (q) save([q, ...recent.filter((x) => x !== q)].slice(0, 5));
+    if (q && !off) update(logRecent(key, q, 5).map((x) => x.value));
     set(q);
     open(false);
     choose(-1);
     input.current?.blur();
-    change({ q });
+    change({ q, sort: q ? 'Relevance' : '' });
   }
   return (
     <form
@@ -70,7 +91,7 @@ export function Search({
           value={query}
           ref={input}
           onFocus={() => {
-            update(stored<string[]>(key, []));
+            update(off ? [] : history(key).map((x) => x.value));
             open(true);
             choose(-1);
           }}

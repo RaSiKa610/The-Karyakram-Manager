@@ -280,7 +280,14 @@ test('local event lifecycle', async (t) => {
     const publicPage = await fetch(origin + '/');
     assert.equal(publicPage.status, 200);
     const html = await publicPage.text();
-    assert.ok(html.includes(eventId));
+    assert.match(html, /Featured Events/);
+    const firstEvent = await db.event.findFirstOrThrow({
+      where: { status: 'UPCOMING', endTime: { gt: new Date() } },
+      orderBy: [{ startTime: 'asc' }, { id: 'asc' }],
+    });
+    assert.ok(html.includes(firstEvent.id));
+    const located = await (await host.get('/api/v1/events?ids=' + eventId)).json();
+    assert.equal(located.data.events[0].id, eventId);
     assert.match(html, /From the first spark/);
     assert.match(html, /href="\/login\?callbackUrl=\/events\/new"/);
     const organizerPage = await (await host.get('/')).text();
@@ -383,6 +390,42 @@ test('local event lifecycle', async (t) => {
       assert.equal((await snapshot(host)).event.bannerImageUrl, null);
     },
   );
+  await t.test('discovery API, guest deduplication and account privacy', async () => {
+    const route = '/api/v1/discovery/activity';
+    const query = await send(guest, '/events', { filters: { ids: [eventId], q: 'pune' }, limit: 1 });
+    assert.equal(query.status, 200);
+    const json = await query.json();
+    assert.equal(json.meta.total, 1);
+    assert.equal(json.data.events[0].id, eventId);
+    assert.equal((await send(guest, '/events', { point: [94, 50] })).status, 400);
+    assert.equal((await send(guest, '/events', { filters: { radius: '5' } })).status, 400);
+    assert.equal((await send(guest, '/events', { filters: { q: 'a'.repeat(161) } })).status, 400);
+    const visitor = randomUUID();
+    const signal = {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: eventId, kind: 'view', visitor }),
+    };
+    const counts = () =>
+      db.discoverySignal.aggregate({ where: { eventId, kind: 'view' }, _sum: { count: true } });
+    const before = (await counts())._sum.count || 0;
+    const attempts = await Promise.all([fetch(origin + route, signal), fetch(origin + route, signal)]);
+    assert.ok(attempts.every((r) => r.ok));
+    assert.equal((await counts())._sum.count, before + 1);
+    const prefs = (enabled) => ({
+      method: 'PUT',
+      headers: signal.headers,
+      body: JSON.stringify({ enabled }),
+    });
+    assert.equal((await fetch(origin + route, prefs(false))).status, 401);
+    assert.ok((await guest.get(route, prefs(false))).ok);
+    const hidden = await (
+      await send(guest, '/events', { filters: { ids: [eventId] }, interests: ['SPORTS'] })
+    ).json();
+    assert.equal(hidden.meta.off, true);
+    assert.deepEqual(hidden.data.reasons, {});
+    assert.ok((await guest.get(route, prefs(true))).ok);
+  });
   await t.test('venue time and ownership checks', async () => {
     assert.equal(event.startTime, date + 'T04:30:00.000Z');
     assert.equal((await host.post(events, { ...input, endTime: '09:00' })).status, 400);

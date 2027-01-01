@@ -11,7 +11,8 @@ import { withDatabase, scratch, migrations } from './database.mjs';
 import { scheduled } from './backups.mjs';
 import { migrate } from './prepare-local.mjs';
 
-const media = process.argv.includes('--media');
+const discovery = process.argv.includes('--discovery');
+const media = discovery || process.argv.includes('--media');
 const reliability = media || process.argv.includes('--reliability');
 const test = process.argv.includes('--test');
 const staging = process.argv.includes('--staging');
@@ -104,11 +105,19 @@ try {
         url.pathname = '/' + name;
         if (!/^verify_[a-f0-9]{32}$/.test(name)) throw Error('Invalid test name');
         try {
-          run(['node_modules/ts-node/dist/bin.js', '--project', 'tsconfig.seed.json', 'tests/media.ts'], {
-            ...process.env,
-            MEDIA_TEST_RUN: name,
-            DATABASE_URL: url.href,
-          });
+          run(
+            [
+              'node_modules/ts-node/dist/bin.js',
+              '--project',
+              'tsconfig.seed.json',
+              discovery ? 'tests/discovery.ts' : 'tests/media.ts',
+            ],
+            {
+              ...process.env,
+              MEDIA_TEST_RUN: name,
+              DATABASE_URL: url.href,
+            },
+          );
         } finally {
           rmSync(resolve('.local', name), { recursive: true, force: true });
         }

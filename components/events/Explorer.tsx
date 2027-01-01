@@ -2,6 +2,9 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
+import { useDiscovery } from './useDiscovery';
+import { recent } from './activity';
+import type { Discovery } from '@/lib/discovery/query';
 import { apiFetch } from '@/lib/api/client';
 import { signOut } from 'next-auth/react';
 import { useEffect, useRef, useState } from 'react';
@@ -41,16 +44,10 @@ import { Search } from './Search';
 import { Share } from './Share';
 import { FilterPanel, Choices } from './Filters';
 import {
-  dates,
-  distance,
   flip,
   initial,
-  matches,
-  order,
   parse,
-  point,
   preferences,
-  recommend,
   remember,
   serialize,
   stored,
@@ -62,44 +59,18 @@ import {
 } from './model';
 
 type Props = {
-  events: Item[];
-  nextCursor: string | null;
+  initialPage: Discovery;
   viewer: { id: string; name?: string | null; role: string } | null;
   library: Library;
 };
 const icons = [LayoutGrid, List, CalendarDays, MapIcon];
-export default function Explorer({ events: initialEvents, nextCursor, viewer, library }: Props) {
-  const [events, setEvents] = useState(initialEvents);
-  const [cursor, setCursor] = useState(nextCursor);
-  const [fetching, setFetching] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const paging = useRef(false);
-  const fetchNext = async () => {
-    if (!cursor || paging.current) return;
-    paging.current = true;
-    setFetching(true);
-    setFailed(false);
-    try {
-      const res = await apiFetch('/api/v1/events?limit=48&cursor=' + encodeURIComponent(cursor));
-      if (!res.ok) throw Error();
-      const data = await res.json();
-      setEvents((current) => [
-        ...new Map<string, Item>([...current, ...data.events].map((e) => [e.id, e])).values(),
-      ]);
-      setCursor(res.meta.nextCursor);
-    } catch {
-      setFailed(true);
-    } finally {
-      paging.current = false;
-      setFetching(false);
-    }
-  };
-
+export default function Explorer({ initialPage, viewer, library }: Props) {
   const params = useSearchParams();
   const f = parse(new URLSearchParams(params.toString()));
   const scope = 'ke.' + (viewer?.id || 'guest');
   const { guest, account, saved, change, importGuest } = useLibrary(viewer ? library.saved : null);
-  const [prefs, setPrefs] = useState(preferences);
+  const [prefs, setPrefs] = useState({ ...preferences, off: initialPage.meta.off });
+  const [viewed, setViewed] = useState<string[]>([]);
   const [pos, position] = useState<Point>();
   const [dialog, show] = useState('');
   const [selected, pick] = useState<Item>();
@@ -112,59 +83,34 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
   const [busy, setBusy] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const results = useRef<HTMLElement>(null);
-  const onDisplay = events.filter((e) => !e.archived);
-  const rank = recommend(events, prefs, library.history, saved, pos);
-  const picks = rank.filter((r) => r.score >= 0 && r.reasons.length).map((r) => r.e);
-  const hasPicks = picks.length > 0 && !prefs.off;
-  const popular = onDisplay
-    .filter((e) => e.registrations > 0)
-    .sort((a, b) => b.registrations - a.registrations);
-  const sorts = [
-    ...(hasPicks ? ['Recommended'] : []),
-    'Earliest first',
-    'Latest first',
-    'Newly added',
-    ...(popular.length ? ['Most popular'] : []),
-    'Most seats left',
-    ...(pos ? ['Nearest'] : []),
-  ];
-  const sort = sorts.includes(f.sort) ? f.sort : sorts[0];
-  const groups: Record<string, Item[]> = {
-    'Picked for you': picks,
-    'Trending now': popular
-      .filter((e) => e.recentRegistrations >= 3)
-      .sort((a, b) => b.recentRegistrations - a.recentRegistrations),
-    'This weekend': onDisplay.filter((e) => e.weekend),
-    'Near you': onDisplay.filter((e) => distance(e, pos) < 50),
-    'Newly added': order(
-      onDisplay.filter((e) => e.created >= Date.parse(e.today) - 30 * 86400000),
-      'Newly added',
-      rank,
-    ),
+  if (!pos) f.radius = '';
+  const filteredMode = !!serialize({ ...f, view: 'Grid' }) || f.view !== 'Grid';
+  const privacyKey = scope + String(prefs.off);
+  const context = {
+    point: pos,
+    interests: prefs.off ? [] : prefs.interests,
+    off: prefs.off,
+    hidden: prefs.off ? [] : prefs.hidden.slice(-500),
+    views: prefs.off ? [] : viewed,
+    guest: viewer || (prefs.off && !f.saved) ? [] : guest.slice(-500),
   };
-  const used = new Set<string>();
-  const shelves = Object.entries(groups)
-    .flatMap(([title, list]) => {
-      const batch = list.filter((e) => !used.has(e.id)).slice(0, 3);
-      if (batch.length < 2) return [];
-      batch.forEach((e) => used.add(e.id));
-      return [{ title, batch }];
-    })
-    .slice(0, onDisplay.length < 12 ? 1 : onDisplay.length < 24 ? 2 : 3);
-  const group = Object.hasOwn(groups, f.group) ? groups[f.group] : null;
-  const filtered = events.filter((e) => matches(e, f, saved, account) && (!group || group.includes(e)));
-  const items = order(filtered, sort, rank, pos);
-  const filteredMode = !!serialize({ ...f, view: 'Grid', sort: '' }) || f.view !== 'Grid' || !!f.sort;
-  // Searches, maps and alternate sort orders need all matching pages.
-  const nextRef = useRef(fetchNext);
-  useEffect(() => {
-    nextRef.current = fetchNext;
-  });
-  useEffect(() => {
-    if (!cursor || failed || fetching || offline) return;
-    if (filteredMode || limit >= items.length) void nextRef.current();
-  }, [cursor, failed, fetching, offline, filteredMode, limit, items.length]);
-  const maps = items.some(point);
+  const {
+    page,
+    fetchNext,
+    fetching,
+    error: failed,
+  } = useDiscovery(
+    initialPage,
+    f,
+    context,
+    !serialize({ ...f, view: 'Grid' }),
+    JSON.stringify(account),
+    offline,
+  );
+  const { events, meta, shelves, reasons } = page;
+  const { nextCursor: cursor, sort, sorts, hasMap: maps, total } = meta;
+  const group = f.group;
+  const items = events;
   const view = f.view === 'Map' && !maps ? 'List' : f.view;
   const folders = [...new Set(account?.flatMap((s) => s.collections))];
   const notices =
@@ -193,11 +139,21 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
       disconnected(!navigator.onLine);
     };
     const raf = requestAnimationFrame(() => {
-      setPrefs(stored(scope, preferences));
+      const previous = stored(scope, preferences);
+      if (stored(scope + '.return', { url: '' }).url.includes('?')) remember(scope + '.return', {});
+      const next = { ...previous, off: viewer ? initialPage.meta.off : previous.off };
+      if (next.off) {
+        remember(scope + '.views', []);
+        remember(scope + '.search', []);
+      }
+      setPrefs(next);
+      remember(scope, next);
+      recent(scope + '.search');
+      setViewed(recent(scope + '.views').map((x) => x.value));
       const last = stored(scope + '.return', { url: '', y: 0, limit: 12 });
       const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
       if (
-        location.href === last.url &&
+        location.pathname === last.url &&
         (nav?.type === 'back_forward' || document.referrer.includes('/events/') || history.state?.keReturn)
       ) {
         more(last.limit);
@@ -214,7 +170,7 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
       window.removeEventListener('online', sync);
       window.removeEventListener('offline', sync);
     };
-  }, [scope]);
+  }, [scope, initialPage.meta.off, viewer]);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => notify(undefined), 5200);
@@ -240,14 +196,19 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
     show('');
     if (jump) requestAnimationFrame(() => results.current?.scrollIntoView({ block: 'start' }));
   }
+  function clearHistory() {
+    setViewed([]);
+    remember(scope + '.views', []);
+    remember(scope + '.search', []);
+    remember(scope + '.return', {});
+  }
   function configure(patch: Partial<Preferences>) {
     const next = { ...prefs, ...patch };
     setPrefs(next);
     remember(scope, next);
   }
-  function visit(e: Item) {
-    if (!prefs.off) configure({ recent: [e.id, ...prefs.recent.filter((id) => id !== e.id)].slice(0, 30) });
-    remember(scope + '.return', { url: location.href, y: window.scrollY, limit });
+  function visit() {
+    remember(scope + '.return', { url: location.pathname, y: window.scrollY, limit });
   }
   function panel(title: string, e?: Item) {
     pick(e);
@@ -305,8 +266,8 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
         saved={saved.includes(e.id)}
         toggle={() => toggle(e)}
         panel={(title) => panel(title, e)}
-        visit={() => visit(e)}
-        reason={why ? rank.find((r) => r.e === e)?.reasons[0] : undefined}
+        visit={visit}
+        reason={why && !prefs.off ? reasons[e.id]?.[0] : undefined}
       />
     );
   }
@@ -321,6 +282,19 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
     ...(['city', 'time', 'access'] as const).flatMap((key) =>
       f[key].map((x) => ({ label: x, remove: { [key]: flip(f[key], x) } })),
     ),
+    ...(pos
+      ? [
+          {
+            label: 'Using my location',
+            remove: {
+              radius: '',
+              sort: f.sort === 'Nearest' ? '' : f.sort,
+              group: f.group === 'Near you' ? '' : f.group,
+            },
+          },
+        ]
+      : []),
+    { label: f.radius ? 'Within ' + f.radius + ' km' : '', remove: { radius: '' } },
     { label: f.q, remove: { q: '' } },
     { label: f.when, remove: { when: '' } },
     { label: [...new Set([f.from, f.to].filter(Boolean))].join(' – '), remove: { from: '', to: '' } },
@@ -328,7 +302,10 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
     { label: f.group, remove: { group: '' } },
     { label: f.ids.length ? 'Shared collection' : '', remove: { ids: [] } },
   ].filter((c) => c.label);
-  const reset = () => update({ ...initial, saved: f.saved, archive: f.archive });
+  const reset = () => {
+    position(undefined);
+    update({ ...initial, saved: f.saved, archive: f.archive });
+  };
   const goSaved = () => {
     update({ ...initial, saved: true });
     window.scrollTo(0, 0);
@@ -388,12 +365,12 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
       </header>
       {fetching && (
         <div className="alert" role="status">
-          Loading more events…
+          Updating events…
         </div>
       )}
       {failed && (
         <div className="alert" role="alert">
-          Some events could not be loaded. <button onClick={fetchNext}>Try again</button>
+          {failed} <button onClick={fetchNext}>Try again</button>
         </div>
       )}
       {offline && (
@@ -416,7 +393,7 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
       </section>
       <div className={'sticky' + (top ? ' pinned' : '')}>
         <div className="inner">
-          <Search key={f.q} items={onDisplay} f={f} change={update} panel={panel} scope={scope} />
+          <Search key={privacyKey + f.q} off={prefs.off} f={f} change={update} panel={panel} scope={scope} />
         </div>
       </div>
       <div className="category">
@@ -476,7 +453,7 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
                             title === 'Newly added'
                               ? 'Newly added'
                               : title === 'Trending now'
-                                ? 'Most popular'
+                                ? 'Trending'
                                 : '',
                         },
                         true,
@@ -522,7 +499,7 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
                     : chips.length
                       ? 'Search results'
                       : 'All events'}{' '}
-              <small aria-live="polite">{items.length}</small>
+              <small aria-live="polite">{total}</small>
             </h2>
             <div className="row controls">
               <button className="chip" onClick={() => panel('Filters')}>
@@ -607,21 +584,25 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
           <div className="row wrap quick">
             {!chips.length &&
               !f.archive &&
-              dates
-                .slice(0, 3)
-                .filter((d) => items.some((e) => matches(e, { ...f, when: d }, saved, account)))
-                .map((d) => (
-                  <button className="chip" key={d} onClick={() => update({ when: d }, true)}>
-                    {d}
-                  </button>
-                ))}
-            {!chips.length && !f.archive && items.some((e) => e.remaining <= 0) && (
+              meta.quick.map((d) => (
+                <button className="chip" key={d} onClick={() => update({ when: d }, true)}>
+                  {d}
+                </button>
+              ))}
+            {!chips.length && !f.archive && meta.hasFull && (
               <button className="chip" onClick={() => update({ open: true }, true)}>
                 Available only
               </button>
             )}
             {chips.map(({ label, remove }, i) => (
-              <button className="chip active" key={i} onClick={() => update(remove)}>
+              <button
+                className="chip active"
+                key={i}
+                onClick={() => {
+                  if (label === 'Using my location') position(undefined);
+                  update(remove);
+                }}
+              >
                 {label}
                 <X />
               </button>
@@ -636,7 +617,7 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
             <div className="empty">
               <Flower2 />
               <h3>
-                {!onDisplay.length
+                {!filteredMode && !total
                   ? 'No upcoming events yet'
                   : f.saved && !chips.length
                     ? 'Nothing saved here yet'
@@ -645,31 +626,28 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
               <p>
                 {f.saved
                   ? 'Use the bookmark on an event to keep it here.'
-                  : onDisplay.length
+                  : filteredMode
                     ? 'Try a different date or explore another city.'
                     : 'Check back for new gatherings.'}
               </p>
-              {!!onDisplay.length && (
+              {filteredMode && (
                 <button className="solid" onClick={() => update(initial)}>
                   Explore all events
                 </button>
               )}
             </div>
           ) : view === 'Calendar' ? (
-            <Calendar key={items[0]?.id} items={items} render={(e) => card(e)} />
+            <Calendar key={items[0]?.id} items={items} counts={meta.dates} render={(e) => card(e)} />
           ) : view === 'Map' ? (
             <Locations items={items} render={(e) => card(e)} />
           ) : (
             <>
               <div className={view === 'List' ? 'listing' : 'cards'}>
-                {items
-                  .slice(0, limit)
-                  .map((e) => card(e, false, sort === 'Recommended' && picks.includes(e)))}
+                {items.slice(0, limit).map((e) => card(e, false, sort === 'Recommended'))}
               </div>
               <div className="count" ref={sentinel}>
                 <span role="status">
-                  Showing {Math.min(items.length, limit)} of {items.length}
-                  {cursor ? '+' : ''} events
+                  Showing {Math.min(items.length, limit)} of {total} events
                 </span>
                 {limit < items.length && (
                   <button className="chip" onClick={() => more(limit + 12)}>
@@ -678,6 +656,20 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
                 )}
               </div>
             </>
+          )}
+          {cursor && (view === 'Calendar' || view === 'Map' || items.length <= limit) && (
+            <div className="count">
+              <button
+                className="chip"
+                disabled={fetching || offline}
+                onClick={() => {
+                  more(Math.max(limit, items.length) + 12);
+                  fetchNext();
+                }}
+              >
+                Load more events <ChevronDown />
+              </button>
+            </div>
           )}
         </section>
       </div>
@@ -744,15 +736,16 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
           {['Filters', 'Choose cities', 'Choose dates'].includes(dialog) && (
             <FilterPanel
               panel={dialog}
-              items={group || events}
+              items={events}
+              context={context}
+              meta={meta}
               value={f}
-              saved={saved}
-              account={account}
+
               apply={(x) => update(x, true)}
               locate={locate}
             />
           )}
-          {dialog.startsWith('Share') && <Share event={selected} ids={items.map((e) => e.id)} />}
+          {dialog.startsWith('Share') && <Share event={selected} ids={meta.selection} />}
           {selected && dialog === 'Accessibility' && (
             <>
               <h3>{selected.name}</h3>
@@ -774,11 +767,9 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
           {selected && dialog === 'Why this event?' && (
             <>
               <h3>{selected.name}</h3>
-              {rank
-                .find((r) => r.e === selected)
-                ?.reasons.map((x) => (
-                  <p key={x}>{x}</p>
-                ))}
+              {reasons[selected.id]?.map((x) => (
+                <p key={x}>{x}</p>
+              ))}
               <button
                 className="chip"
                 onClick={() => {
@@ -836,13 +827,35 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
           {dialog === 'Preferences' && (
             <>
               <h3>Personalization</h3>
-              <p>Choose what you enjoy. Interests and viewing history stay in this browser.</p>
+              <p>
+                Recent searches and views expire after 30 days on this device. Interests and viewed event IDs
+                help rank results when personalization is on.
+              </p>
               <label>
                 <input
                   type="checkbox"
                   checked={!prefs.off}
-                  onChange={() => {
-                    configure({ off: !prefs.off });
+                  disabled={busy}
+                  onChange={async () => {
+                    const off = !prefs.off;
+                    if (viewer) {
+                      setBusy(true);
+                      try {
+                        const res = await apiFetch('/api/v1/discovery/activity', {
+                          method: 'PUT',
+                          headers: { 'Content-Type': 'application/json' },
+                          body: JSON.stringify({ enabled: !off }),
+                        });
+                        if (!res.ok) throw Error();
+                      } catch {
+                        notify({ message: 'Could not save your preference.' });
+                        return;
+                      } finally {
+                        setBusy(false);
+                      }
+                    }
+                    configure({ off });
+                    if (off) clearHistory();
                   }}
                 />{' '}
                 Personalize events
@@ -865,13 +878,13 @@ export default function Explorer({ events: initialEvents, nextCursor, viewer, li
               <button
                 className="text"
                 onClick={() => {
-                  configure({ recent: [] });
-                  remember(scope + '.search', []);
+                  clearHistory();
+                  notify({ message: 'Recent views and searches cleared.' });
                 }}
               >
                 Clear recent views and searches
               </button>
-              <button className="text" onClick={() => configure({ recent: [], interests: [], hidden: [] })}>
+              <button className="text" onClick={() => configure({ interests: [], hidden: [] })}>
                 Reset interests and hidden events
               </button>
               <h3>Reading preferences</h3>

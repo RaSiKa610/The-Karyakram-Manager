@@ -46,6 +46,10 @@ See the [storage guide](storage.md) for configuration and limits.
 
 See the [API guide](api.md) for request details, stream eligibility and local configuration.
 
+## Search and discovery
+
+See [decisions 0.28–0.36](discovery.md) for multilingual search, location, scoring, privacy and refresh policies.
+
 ## Who can do what
 
 | Context | Access |
@@ -73,4 +77,4 @@ The launcher recognizes the previous application schema and existing workspace i
 
 Run `npm run build` followed by `npm run test:local`. Tests use separate ports and data. In a separate development environment, `npm run jobs -- --once` processes up to 100 queued jobs and exits.
 
-Before claiming capacity, benchmark both traffic spread over many events and a burst for the same event. Record throughput, p95 latency, errors, lock waits and final seat counts. Discovery loads cursor pages and may fetch the entire catalogue for client-side filtering or alternate sorting. Inspect representative queries with `EXPLAIN (ANALYZE, BUFFERS)` on test data before adding specialized indexes or further caches.
+Before claiming capacity, benchmark both traffic spread over many events and a burst for the same event. Record throughput, p95 latency, errors, lock waits and final seat counts. The server scores candidate rows, then hydrates the requested page of cards. Measure candidate count and scoring time separately from browser transfer size. Inspect representative queries with `EXPLAIN (ANALYZE, BUFFERS)` on test data before adding specialized indexes or further caches.

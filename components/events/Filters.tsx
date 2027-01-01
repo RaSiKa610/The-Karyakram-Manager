@@ -1,11 +1,12 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Check, LocateFixed } from 'lucide-react';
 import { features } from '@/lib/features';
 import { categories } from '@/lib/categories';
 import { Landmark } from './Palace';
 import { Calendar } from './Views';
-import { categoriesOfTime, dates, flip, initial, matches, point, type Item, type Filters } from './model';
-import type { Library } from '@/lib/upcomingEvents';
+import { categoriesOfTime, dates, flip, initial, type Item, type Filters } from './model';
+import { search as request, type Context } from './useDiscovery';
+import type { Discovery } from '@/lib/discovery/query';
 export function Choices({
   options,
   selected,
@@ -36,32 +37,46 @@ export function FilterPanel({
   items,
   value,
   apply,
-  saved,
-  account,
+  context,
+  meta,
   locate,
 }: {
   panel: string;
   items: Item[];
   value: Filters;
   apply: (f: Filters) => void;
-  saved: string[];
-  account: Library['saved'] | null;
+  context: Context;
+  meta: Discovery['meta'];
   locate: () => void;
 }) {
   const [draft, set] = useState(value);
   const [q, search] = useState('');
   const cities = panel === 'Choose cities',
     date = panel === 'Choose dates';
-  const locations = [
-    ...new Set(items.filter((e) => e.archived === value.archive).map((e) => e.location)),
-  ].sort();
+  const [summary, summarySet] = useState(meta);
+  const body = JSON.stringify({ ...context, filters: draft, facetsOnly: true });
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = setTimeout(
+      () =>
+        request(JSON.parse(body), controller.signal)
+          .then((result) => summarySet(result.meta))
+          .catch(() => {}),
+      220,
+    );
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [body]);
+  const locations = [...new Set([...Object.keys(summary.cities), ...draft.city])].sort();
   const patch = (x: Partial<Filters>) => set({ ...draft, ...x });
   const reset = cities
     ? { city: [] }
     : date
       ? { when: '', from: '', to: '', time: [] }
       : { ...initial, saved: value.saved, archive: value.archive, view: value.view };
-  const count = items.filter((e) => matches(e, draft, saved, account)).length;
+  const count = summary.total;
   const minimum = draft.archive ? undefined : items.find((e) => !e.archived)?.today;
   return (
     <>
@@ -74,7 +89,7 @@ export function FilterPanel({
             value={q}
             onChange={(e) => search(e.target.value)}
           />
-          {items.some(point) && (
+          {!draft.archive && (
             <button className="text" onClick={locate}>
               <LocateFixed />
               Use my location to sort by distance
@@ -91,11 +106,7 @@ export function FilterPanel({
                 >
                   <Landmark city={x} />
                   <span>{x}</span>
-                  <small>
-                    {eventCount(
-                      items.filter((e) => matches(e, { ...draft, city: [x] }, saved, account)).length,
-                    )}
-                  </small>
+                  <small>{eventCount(summary.cities[x] || 0)}</small>
                 </button>
               ))}
           </div>
@@ -147,9 +158,8 @@ export function FilterPanel({
           )}
           {date && (
             <Calendar
-              items={items.filter((e) =>
-                matches(e, { ...draft, when: '', from: '', to: '' }, saved, account),
-              )}
+              items={items}
+              counts={summary.dates}
               minimum={minimum}
               chosen={draft.from}
               select={(day) =>
@@ -192,6 +202,34 @@ export function FilterPanel({
               <p>Only events with every selected feature confirmed by the organizer.</p>
               <Choices options={features} selected={draft.access} onChange={(access) => patch({ access })} />
             </>
+          )}
+        </>
+      )}
+      {!date && !draft.archive && (
+        <>
+          <h3>Distance</h3>
+          {context.point ? (
+            <>
+              <div className="row wrap">
+                {['', '5', '10', '25', '50', '100'].map((r) => (
+                  <button
+                    key={r}
+                    className="chip"
+                    aria-pressed={draft.radius === r}
+                    onClick={() => patch({ radius: r })}
+                  >
+                    {r ? r + ' km' : 'Any distance'}
+                  </button>
+                ))}
+              </div>
+              <p>Radius filters use straight-line distance to confirmed venue coordinates.</p>
+            </>
+          ) : (
+            !cities && (
+              <button className="text" onClick={locate}>
+                Use my location
+              </button>
+            )
           )}
         </>
       )}

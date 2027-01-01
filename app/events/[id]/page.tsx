@@ -1,5 +1,6 @@
 'use client';
 
+import { activity } from '@/components/events/activity';
 import { useLiveEvent } from '@/components/useLiveEvent';
 import { apiFetch } from '@/lib/api/client';
 import { useState, useEffect } from 'react';
@@ -18,6 +19,11 @@ export default function EventDetailsPage() {
   const [booking, setBooking] = useState(false);
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
+  const viewedId = event?.status === 'UPCOMING' && event.id === id && !event.expired ? event.id : undefined;
+  useEffect(() => {
+    if (!viewedId || status === 'loading') return;
+    activity(viewedId, 'view', event?.personalize ? 'ke.' + (session?.user.id || 'guest') : undefined);
+  }, [viewedId, status, session?.user.id, event?.personalize]);
   const revision = useLiveEvent(String(id), 'attendee', status === 'authenticated' && !!event?.registered);
   useEffect(() => {
     const fetchEvent = async () => {
@@ -331,6 +337,18 @@ export default function EventDetailsPage() {
           </p>
         </div>
       </div>
+      {!!event.related?.length && (
+        <section style={{ marginTop: '2rem' }}>
+          <h2>Similar events</h2>
+          {event.related.map((x: { id: string; name: string; venueName: string }) => (
+            <p key={x.id} style={{ marginTop: '0.75rem' }}>
+              <Link prefetch={false} href={'/events/' + x.id}>
+                {x.name} · {x.venueName}
+              </Link>
+            </p>
+          ))}
+        </section>
+      )}
     </div>
   );
 }

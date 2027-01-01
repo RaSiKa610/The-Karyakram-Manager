@@ -46,6 +46,10 @@ async function handlePOST(req: Request) {
       data: { currentOccupancy: { increment: 1 } },
     });
     if (!zone.count) return NextResponse.json({ error: 'Zone is full or unavailable' }, { status: 409 });
+    await tx.discoveryProfile.updateMany({
+      where: { userId: registration.userId },
+      data: { refreshed: null, peers: [] },
+    });
     const log = await tx.checkIn.create({
       data: {
         registrationId: registration.id,

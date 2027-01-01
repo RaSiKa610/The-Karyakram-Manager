@@ -1,3 +1,4 @@
+import { record, invalidate } from '../discovery/signals';
 import { enqueueConfirmation } from '../jobs/outbox';
 import { randomBytes } from 'node:crypto';
 import type { Prisma } from '@prisma/client';
@@ -24,6 +25,8 @@ export async function bookEvent(tx: Prisma.TransactionClient, userId: string, ev
       qrCodeUrl: 'TKT-' + randomBytes(16).toString('hex').toUpperCase(),
     },
   });
+  await record(tx, eventId, 'registration', 'user:' + userId);
+  await invalidate(tx, userId);
   await enqueueConfirmation(tx, registration.id);
   await tx.event.update({ where: { id: eventId }, data: { currentAttendance: { increment: 1 } } });
   return { body: { registration }, status: 201 };
