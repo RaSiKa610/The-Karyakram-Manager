@@ -35,33 +35,14 @@ export function EventBuilder({
     date: '',
     startTime: '',
     endTime: '',
-    totalCapacity: 1000,
+    totalCapacity: '',
     timeZone: '',
-    zones: [
-      { name: 'The Great Hall', capacity: 600, type: 'STANDING' },
-      { name: 'Royal Gallery', capacity: 200, type: 'SEATING' },
-      { name: 'Imperial Lounge', capacity: 200, type: 'VIP' },
-    ],
   });
 
   const storage = useStorage(
     '/api/v1/media/limits?organizationId=' + encodeURIComponent(form.organizationId),
   );
   const [access, setAccess] = useState<Record<string, string>>({});
-
-  const handleZoneChange = (index: number, field: string, value: any) => {
-    const newZones = [...form.zones];
-    (newZones[index] as any)[field] = value;
-    setForm({ ...form, zones: newZones });
-  };
-
-  const addZone = () => {
-    setForm({ ...form, zones: [...form.zones, { name: '', capacity: 100, type: 'STANDING' }] });
-  };
-
-  const removeZone = (index: number) => {
-    setForm({ ...form, zones: form.zones.filter((_, i) => i !== index) });
-  };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setForm({ ...form, [e.target.name]: e.target.value });
@@ -193,12 +174,18 @@ export function EventBuilder({
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <label style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}>
-                Total Capacity
+              <label
+                htmlFor="event-capacity"
+                style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 500 }}
+              >
+                Total capacity
               </label>
               <input
                 type="number"
+                id="event-capacity"
                 name="totalCapacity"
+                placeholder="Maximum number of attendees"
+                max="2147483647"
                 value={form.totalCapacity}
                 onChange={handleChange}
                 required
@@ -381,99 +368,6 @@ export function EventBuilder({
             </label>
           ))}
         </details>
-        {/* Zones Section */}
-        <div style={{ marginTop: '1rem' }}>
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              marginBottom: '1rem',
-              borderBottom: '1px solid var(--glass-border)',
-              paddingBottom: '0.5rem',
-            }}
-          >
-            <h3 style={{ fontSize: '1.2rem' }}>Royal Venue Zones</h3>
-            <button
-              type="button"
-              onClick={addZone}
-              className="btn btn-outline"
-              style={{ padding: '0.3rem 0.8rem', fontSize: '0.8rem' }}
-            >
-              + Add Zone
-            </button>
-          </div>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
-            {form.zones.map((zone, index) => (
-              <div
-                key={index}
-                className="glass-card"
-                style={{
-                  padding: '1rem',
-                  display: 'grid',
-                  gridTemplateColumns: '2fr 1fr 1fr auto',
-                  gap: '1rem',
-                  alignItems: 'center',
-                  background: 'rgba(255,255,255,0.03)',
-                }}
-              >
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Zone Name</label>
-                  <input
-                    type="text"
-                    value={zone.name}
-                    onChange={(e) => handleZoneChange(index, 'name', e.target.value)}
-                    required
-                    placeholder="e.g. Gallery"
-                    style={inputStyle}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Capacity</label>
-                  <input
-                    type="number"
-                    min="1"
-                    value={zone.capacity}
-                    onChange={(e) => handleZoneChange(index, 'capacity', Number(e.target.value))}
-                    required
-                    style={inputStyle}
-                  />
-                </div>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: '0.25rem' }}>
-                  <label style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>Type</label>
-                  <select
-                    value={zone.type}
-                    onChange={(e) => handleZoneChange(index, 'type', e.target.value)}
-                    style={inputStyle}
-                  >
-                    <option value="STANDING">Standing</option>
-                    <option value="SEATING">Seating</option>
-                    <option value="VIP">Royal VIP</option>
-                  </select>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeZone(index)}
-                  style={{
-                    background: 'none',
-                    border: 'none',
-                    color: '#ff4d4d',
-                    cursor: 'pointer',
-                    fontSize: '1.2rem',
-                    marginTop: '1rem',
-                  }}
-                >
-                  ×
-                </button>
-              </div>
-            ))}
-          </div>
-          <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginTop: '0.75rem' }}>
-            * Ensure total zone capacity matches event capacity.
-          </p>
-        </div>
-
         <div style={{ marginTop: '2rem', display: 'flex', justifyContent: 'flex-end', gap: '1rem' }}>
           <button
             type="button"

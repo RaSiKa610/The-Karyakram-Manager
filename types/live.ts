@@ -5,6 +5,7 @@ export type LiveEvent = {
   event: Pick<Event, 'id' | 'name' | 'totalCapacity' | 'currentAttendance' | 'bookingRules' | 'timeZone'> &
     Cover & {
       checkedIn: number;
+      inside?: number;
     };
   canManage: boolean;
   zones: EventZone[];

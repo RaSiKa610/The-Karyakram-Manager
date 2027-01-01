@@ -201,7 +201,7 @@ export default function EventManagementHub() {
       <div
         style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: '2rem' }}
       >
-        {/* Live Map Card */}
+        {/* Attendance */}
         <Link href={`/events/${id}/map`} style={{ textDecoration: 'none' }}>
           <div
             className="glass-card"
@@ -259,9 +259,9 @@ export default function EventManagementHub() {
                 LIVE
               </div>
             </div>
-            <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Zone check-ins</h2>
+            <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Live attendance</h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-              Compare check-ins with each zone’s capacity and send event updates.
+              Track arrivals, see how many people are inside and send event updates.
             </p>
             <div
               style={{
@@ -273,7 +273,7 @@ export default function EventManagementHub() {
                 letterSpacing: '1px',
               }}
             >
-              Open Visualizer Dashboard →
+              View attendance →
             </div>
           </div>
         </Link>
@@ -324,7 +324,7 @@ export default function EventManagementHub() {
               </div>
               <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Staff & shifts</h2>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-                Invite staff and assign shifts to each zone.
+                Invite staff and schedule shifts.
               </p>
               <div style={{ marginTop: '2rem', color: 'var(--btn-primary-bg)', fontWeight: 700 }}>
                 Manage Staff →
@@ -350,7 +350,7 @@ export default function EventManagementHub() {
             Issue emergency broadcasts and urgent notifications to registered attendees and assigned staff.
           </p>
           <p style={{ marginTop: '1.5rem', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-            * Broadcast directly from the Live Map dashboard.
+            * Broadcast directly from the live attendance page.
           </p>
         </div>
       </div>

@@ -105,7 +105,8 @@ export default function StaffManagementPage() {
   };
 
   const saveDuty = async () => {
-    if (!newDuty.zoneId || !newDuty.taskName || !newDuty.startTime || !newDuty.endTime) {
+    const zoneId = zones.length === 1 ? zones[0].id : newDuty.zoneId;
+    if (!zoneId || !newDuty.taskName || !newDuty.startTime || !newDuty.endTime) {
       alert('Fill all required duty fields');
       return;
     }
@@ -116,6 +117,7 @@ export default function StaffManagementPage() {
         body: JSON.stringify({
           assignmentId: selectedAssignment.id,
           ...newDuty,
+          zoneId,
         }),
       });
       if (res.ok) {
@@ -255,24 +257,26 @@ export default function StaffManagementPage() {
           <div className={`${styles.modal} glass-card`}>
             <h3>Assign Duty: {selectedAssignment.staff.firstName}</h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)', marginBottom: '1.5rem' }}>
-              Use the event schedule in {zoneTime}. Assigning a duty gives check-in access to that zone.
+              Use the event schedule in {zoneTime}. Check-in access is active only during the assigned shift.
             </p>
 
-            <div className={styles.formGroup}>
-              <label>Location (Zone)</label>
-              <select
-                aria-label="Location (zone)"
-                value={newDuty.zoneId}
-                onChange={(e) => setNewDuty({ ...newDuty, zoneId: e.target.value })}
-              >
-                <option value="">Select a zone...</option>
-                {zones.map((z: any) => (
-                  <option key={z.id} value={z.id}>
-                    {z.name}
-                  </option>
-                ))}
-              </select>
-            </div>
+            {zones.length > 1 && (
+              <div className={styles.formGroup}>
+                <label>Location (Zone)</label>
+                <select
+                  aria-label="Location (zone)"
+                  value={newDuty.zoneId}
+                  onChange={(e) => setNewDuty({ ...newDuty, zoneId: e.target.value })}
+                >
+                  <option value="">Select a zone...</option>
+                  {zones.map((z: any) => (
+                    <option key={z.id} value={z.id}>
+                      {z.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
 
             <div className={styles.formGroup}>
               <label>Task Description</label>

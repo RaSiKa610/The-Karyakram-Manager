@@ -172,20 +172,22 @@ export default function RegistrationSettings({ id }: { id: string }) {
                         onChange={(e) => option(i, { price: Math.round(+e.target.value * 100) })}
                       />
                     </label>
-                    <label>
-                      Zone
-                      <select
-                        value={x.zone || ''}
-                        onChange={(e) => option(i, { zone: e.target.value || undefined })}
-                      >
-                        <option value="">Any zone</option>
-                        {event.zones.map((z: any) => (
-                          <option key={z.id} value={z.id}>
-                            {z.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
+                    {event.zones.length > 1 && (
+                      <label>
+                        Zone
+                        <select
+                          value={x.zone || ''}
+                          onChange={(e) => option(i, { zone: e.target.value || undefined })}
+                        >
+                          <option value="">Any zone</option>
+                          {event.zones.map((z: any) => (
+                            <option key={z.id} value={z.id}>
+                              {z.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
                     {x.kind === 'activity' && (
                       <>
                         {when('Starts', x.start, (start) => option(i, { start }))}

@@ -96,8 +96,7 @@ export default function Experience({
               <span className="tiny">For Organizers</span>
               <h3>Bring your vision to life.</h3>
               <p>
-                Plan your event, coordinate staff across venue zones and follow registrations and check-ins as
-                they happen.
+                Plan your event, schedule staff shifts and follow registrations and check-ins as they happen.
               </p>
               <a className="link" href="#km-organize">
                 Organize an Event <ArrowRight className="pic" aria-hidden />

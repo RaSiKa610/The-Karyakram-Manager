@@ -33,7 +33,17 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
   const { zones, _count, ...event } = result;
   return NextResponse.json({
     canManage: !scope.id,
-    event: { ...event, checkedIn: _count.checkIns },
+    event: {
+      ...event,
+      checkedIn: _count.checkIns,
+      ...(scope.id
+        ? {}
+        : {
+            inside: await prisma.gateVisit.count({
+              where: { activity: '', exited: null, registration: { eventId: id } },
+            }),
+          }),
+    },
     zones,
   } satisfies LiveEvent);
 }

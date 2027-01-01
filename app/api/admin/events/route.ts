@@ -33,8 +33,8 @@ const eventInput = z.object({
   totalCapacity: capacity,
   zones: z
     .array(z.object({ name: text, capacity, type: text }))
-    .min(1)
-    .max(500),
+    .max(500)
+    .optional(),
 });
 
 async function handlePOST(req: Request) {
@@ -48,10 +48,15 @@ async function handlePOST(req: Request) {
     const parsed = eventInput.safeParse(payload.event);
     if (!parsed.success)
       return NextResponse.json(
-        { error: 'Check event fields and include at least one zone with positive capacity.' },
+        { error: 'Check the event details and enter a positive total capacity.' },
         { status: 400 },
       );
-    const { organizationId, date, startTime, endTime, zones, ...data } = parsed.data;
+    const { organizationId, date, startTime, endTime, zones: supplied, ...data } = parsed.data;
+    // A single admission checkpoint keeps shift and scan permissions scoped to this event.
+    // Older clients can still supply explicit checkpoints.
+    const zones = supplied?.length
+      ? supplied
+      : [{ name: 'General admission', type: 'GENERAL', capacity: data.totalCapacity }];
     if (
       (data.latitude == null) !== (data.longitude == null) ||
       data.unavailable?.some((x) => data.accessFeatures?.includes(x))

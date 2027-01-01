@@ -103,29 +103,31 @@ export default function StaffCheckInPortal() {
 
       <div className="glass-card" style={{ padding: '2.5rem' }}>
         <form onSubmit={handleCheckIn} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Gate zone</label>
-            <select
-              aria-label="Gate zone"
-              value={selectedZone}
-              onChange={(e) => setSelectedZone(e.target.value)}
-              className="royal-input"
-              style={{
-                padding: '0.8rem',
-                borderRadius: '12px',
-                background: 'var(--bg-top)',
-                border: '1px solid var(--glass-border)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <option value="">Select a zone...</option>
-              {zones.map((z) => (
-                <option key={z.id} value={z.id}>
-                  {z.name} (Cap: {z.capacity - z.currentOccupancy} left)
-                </option>
-              ))}
-            </select>
-          </div>
+          {zones.length > 1 && (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
+              <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Gate zone</label>
+              <select
+                aria-label="Gate zone"
+                value={selectedZone}
+                onChange={(e) => setSelectedZone(e.target.value)}
+                className="royal-input"
+                style={{
+                  padding: '0.8rem',
+                  borderRadius: '12px',
+                  background: 'var(--bg-top)',
+                  border: '1px solid var(--glass-border)',
+                  color: 'var(--text-primary)',
+                }}
+              >
+                <option value="">Select a zone...</option>
+                {zones.map((z) => (
+                  <option key={z.id} value={z.id}>
+                    {z.name} (Cap: {z.capacity - z.currentOccupancy} left)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             <label>

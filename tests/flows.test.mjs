@@ -599,7 +599,7 @@ test('local event lifecycle', async (t) => {
     async () => {
       const key = randomUUID(),
         createPath = '/admin/events';
-      const payload = { ...input, name: 'Replay ' + key };
+      const payload = { ...input, zones: undefined, name: 'Replay ' + key };
       const made = await Promise.all([
         send(host, createPath, payload, key),
         send(host, createPath, payload, key),
@@ -626,6 +626,9 @@ test('local event lifecycle', async (t) => {
       const [original, replay] = await Promise.all(passes.map((r) => r.json()));
       assert.deepEqual(original, replay);
       const zone = await db.eventZone.findFirstOrThrow({ where: { eventId: id } });
+      assert.equal(zone.capacity, payload.totalCapacity);
+      assert.equal(zone.name, 'General admission');
+      assert.equal(await db.eventZone.count({ where: { eventId: id } }), 1);
       const entry = { eventId: id, zoneId: zone.id, ticketCode: original.data.registration.qrCodeUrl };
       const scans = await Promise.all([
         send(host, '/admin/check-in', entry, key),
@@ -637,6 +640,11 @@ test('local event lifecycle', async (t) => {
       );
       assert.deepEqual(await scans[0].json(), await scans[1].json());
       assert.equal(await db.checkIn.count({ where: { eventId: id } }), 1);
+      const attendance = async () => (await (await host.get(events + '/' + id + '/live')).json()).event;
+      assert.equal((await attendance()).inside, 1);
+      assert.equal((await send(host, '/admin/check-in', { ...entry, exit: true }, randomUUID())).status, 200);
+      assert.equal((await attendance()).inside, 0);
+      assert.equal((await attendance()).checkedIn, 1);
       assert.equal((await db.event.findUniqueOrThrow({ where: { id } })).currentAttendance, 1);
       assert.equal((await send(staff, path, {}, key)).status, 201);
     },

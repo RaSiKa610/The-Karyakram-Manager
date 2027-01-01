@@ -166,7 +166,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
                         color: 'var(--clover-green)',
                       }}
                     >
-                      Live Map
+                      Live attendance
                     </Link>
                     <Link
                       href={`/events/manage/${event.id}`}
