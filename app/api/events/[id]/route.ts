@@ -25,6 +25,9 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
         timeZone: true,
         startTime: true,
         endTime: true,
+        bookingRules: true,
+        zones: { select: { id: true, name: true, capacity: true, type: true } },
+        schedules: { orderBy: { startTime: 'asc' } },
         totalCapacity: true,
         currentAttendance: true,
         status: true,
@@ -43,12 +46,19 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
     }
 
     const session = await sessionFor(req);
-    const registered =
-      !!session &&
-      !!(await prisma.registration.findFirst({
-        where: { eventId: event.id, userId: session.user.id, status: 'APPROVED' },
-        select: { id: true },
-      }));
+    const mine = session
+      ? await prisma.registration.findFirst({
+          where: { eventId: event.id, userId: session.user.id, status: { notIn: ['CANCELLED', 'REJECTED'] } },
+          select: { status: true },
+        })
+      : null;
+    const saved = session
+      ? await prisma.savedEvent.findFirst({
+          where: { eventId: event.id, userId: session.user.id },
+          select: { eventId: true },
+        })
+      : null;
+    const registered = mine?.status === 'APPROVED';
     return NextResponse.json(
       {
         event: {
@@ -63,6 +73,8 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
               })
             )?.enabled !== false,
           registered,
+          bookingStatus: mine?.status,
+          saved: !!saved,
           canManage: !!session && (await canManage(session.user, event.id)),
         },
       },

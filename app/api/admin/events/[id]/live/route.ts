@@ -21,6 +21,7 @@ async function handleGET(req: Request, { params }: { params: Promise<{ id: strin
       coverY: true,
       coverZoom: true,
       coverShade: true,
+      bookingRules: true,
       totalCapacity: true,
       currentAttendance: true,
       timeZone: true,

@@ -21,7 +21,7 @@ For events, attendees and announcements, send the opaque `meta.nextCursor` back 
 
 Provide a distinct `Idempotency-Key` on each logical POST to these v1 paths. Reuse it for retries of the same action, including the same payload.
 
-- `/events/{id}/book` creates the registration and issues the ticket.
+- `/events/{id}/book` accepts [registration commands](registration.md) and returns the current registration state. An empty request books a standard free pass.
 - `/admin/events` creates an event or a draft.
 - `/admin/check-in` admits one pass.
 - `/admin/broadcast`, `/admin/staff/invite` and `/admin/staff/duty` create announcements, invitations and duties.

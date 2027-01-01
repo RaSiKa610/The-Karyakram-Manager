@@ -37,6 +37,7 @@ services:
     ports: ["127.0.0.1:3190:3000"]
     environment:
       APP_ENV: staging
+      TICKET_PRIVATE_KEY: ${TICKET_PRIVATE_KEY:?run node scripts/staging-env.mjs}
       DATABASE_URL: *database
       NEXTAUTH_URL: http://127.0.0.1:3190
       NEXTAUTH_SECRET: ${STAGE_SECRET:?set STAGE_SECRET}

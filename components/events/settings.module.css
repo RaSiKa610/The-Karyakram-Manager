@@ -1,0 +1,52 @@
+.panel {
+  margin: 24px 0;
+  padding: 22px;
+  background: #fcf9f3;
+  color: #312223;
+  border: 1px solid #e4d9c8;
+  border-radius: 14px;
+  color-scheme: light;
+  font:
+    450 15px/1.5 KInter,
+    Arial,
+    sans-serif;
+}
+.panel summary {
+  font-weight: 600;
+  color: #601c2e;
+  cursor: pointer;
+}
+.panel :is(fieldset, section, form) {
+  border: 1px solid #e4d9c8;
+  padding: 15px;
+  border-radius: 8px;
+  margin: 15px 0;
+}
+.panel div {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(min(225px, 100%), 1fr));
+  margin-block: 16px;
+}
+.panel :is(select, input:not([type='checkbox'])) {
+  width: 100%;
+  padding: 9px;
+  border: 1px solid #ad8950;
+  border-radius: 5px;
+  display: block;
+}
+.panel button {
+  cursor: pointer;
+  padding: 10px 15px;
+  color: white;
+  background: #601c2e;
+  border: none;
+  border-radius: 6px;
+  margin: 6px 0;
+}
+.panel button:disabled {
+  opacity: 0.5;
+}
+.panel p {
+  margin-top: 12px;
+}

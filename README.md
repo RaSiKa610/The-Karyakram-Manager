@@ -55,7 +55,7 @@ Deepam respects the device's reduced motion setting and has a play or pause butt
 
 1. As admin, open the Campus Tech Fest management page and invite the staff account. As staff, accept the invitation in Alerts.
 2. Return to the admin roster and refresh it. Add a duty for the main hall. Use the event date and a shift inside 10 AM to 5:30 PM in Asia/Kolkata.
-3. Open the sample pass as the attendee. Before the shift, staff can inspect the assigned zone. For an immediate check-in test use the administrator account, or schedule a current event and assign a shift covering the present time. Enter the TKT code at the assigned gate. A second scan should be rejected.
+3. Open the sample pass as the attendee. Before the shift, staff can inspect the assigned zone. For an immediate check-in test use the administrator account, or schedule a current event and assign a shift covering the present time. Scan the QR with a keyboard-style reader or paste the code copied from My tickets at the assigned gate. A second scan should be rejected.
 4. Check the counts in the organizer portal. Send an announcement from the zone screen and check the attendee and staff inboxes.
 
 ## Permissions and limitations
@@ -64,7 +64,7 @@ A person can attend, organize and work at events through one account. Active own
 
 See [Phase 0 architecture](docs/architecture.md) for the access rules, local upgrade, job processing and performance targets.
 
-Reservations are free, with one active booking per user per event. QR passes use random ticket identifiers. Check-in accepts typed codes or input from a keyboard-style scanner. There is no built-in camera scanner. Counts represent admissions and do not track exits. Eligible live views stream changes during the event window and fall back to polling. The general inbox checks for announcements less often when quiet. See the [API guide](docs/api.md) for versioning, pagination, retries, rate limits and live updates.
+Events default to free registration. Organizers can configure simulated prices, activities, timed holds, waitlists, team entry and approval in Registration settings. My tickets shows the latest pass, status and alerts. The gate accepts a keyboard-style QR scanner or a pasted code. Check-in counts unique attendees and zone occupancy changes on entry and exit. See [registration and passes](docs/registration.md) for setup and limitations. Eligible live views stream changes during the event window and fall back to polling. The general inbox checks for announcements less often when quiet. See the [API guide](docs/api.md) for versioning, pagination, retries, rate limits and live updates.
 
 Type the venue address directly. Use an IANA time zone such as Asia/Kolkata when the venue differs from your device. Event start and end times must be on the same local day. The location selector and old cloud migration job have been removed.
 

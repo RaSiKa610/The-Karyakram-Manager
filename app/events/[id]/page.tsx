@@ -1,354 +1,276 @@
 'use client';
-
+import { useState, useEffect } from 'react';
+import { useParams } from 'next/navigation';
+import { useSession } from 'next-auth/react';
+import Link from 'next/link';
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Bookmark,
+  Share2,
+  MapPin,
+  CalendarDays,
+  Clock3,
+  Landmark,
+} from 'lucide-react';
+import CoverArt from '@/components/covers/CoverArt';
 import { activity } from '@/components/events/activity';
+import { Booking, EventFrame } from '@/components/events/Booking';
+import { useLibrary } from '@/components/events/useLibrary';
 import { useLiveEvent } from '@/components/useLiveEvent';
 import { apiFetch } from '@/lib/api/client';
-import { useState, useEffect } from 'react';
-import { useParams, useRouter } from 'next/navigation';
-import CoverArt from '@/components/covers/CoverArt';
-import { useSession } from 'next-auth/react';
+import { categories } from '@/lib/categories';
 import { eventDate, eventTime } from '@/lib/time';
-import Link from 'next/link';
+import { rulesSchema } from '@/lib/registrations/rules';
 
-export default function EventDetailsPage() {
-  const { id } = useParams();
-  const router = useRouter();
-  const { data: session, status } = useSession();
-  const [event, setEvent] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-  const [booking, setBooking] = useState(false);
-  const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const viewedId = event?.status === 'UPCOMING' && event.id === id && !event.expired ? event.id : undefined;
-  useEffect(() => {
-    if (!viewedId || status === 'loading') return;
-    activity(viewedId, 'view', event?.personalize ? 'ke.' + (session?.user.id || 'guest') : undefined);
-  }, [viewedId, status, session?.user.id, event?.personalize]);
-  const revision = useLiveEvent(String(id), 'attendee', status === 'authenticated' && !!event?.registered);
-  useEffect(() => {
-    const fetchEvent = async () => {
-      try {
-        const res = await apiFetch(`/api/v1/events/${id}`);
-        if (!res.ok) throw new Error('Event not found');
-        const data = await res.json();
-        setEvent({ ...data.event, expired: Date.parse(data.event.endTime) <= Date.now() });
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    if (id) fetchEvent();
-  }, [id, revision, status]);
-
-  const handleBookTicket = async () => {
-    if (status !== 'authenticated') {
-      router.push(`/login?callbackUrl=/events/${id}`);
-      return;
-    }
-
-    setBooking(true);
-    setMessage(null);
-
+function Actions({ event, user }: { event: any; user?: string }) {
+  const { saved, change } = useLibrary(
+    user ? (event.saved ? [{ id: event.id, collections: [], remind: false, start: 0 }] : []) : null,
+  );
+  const marked = saved.includes(event.id);
+  const [note, notify] = useState('');
+  async function share() {
     try {
-      const res = await apiFetch(`/api/v1/events/${id}/book`, {
-        method: 'POST',
-      });
-      const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error || 'Failed to book ticket');
-
-      setMessage({
-        type: 'success',
-        text: 'Karyakram booked successfully! View your ticket in your wallet.',
-      });
-      setTimeout(() => router.push('/tickets'), 2000);
-    } catch (err: any) {
-      setMessage({ type: 'error', text: err.message });
-    } finally {
-      setBooking(false);
+      if (navigator.share) await navigator.share({ title: event.name, url: location.href });
+      else {
+        await navigator.clipboard.writeText(location.href);
+        notify('Link copied');
+      }
+      activity(event.id, 'share');
+    } catch (e) {
+      if ((e as Error).name !== 'AbortError') notify('Copy the address from your browser.');
     }
-  };
-
-  if (loading)
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
-        <div className="royal-loader">Loading...</div>
-      </div>
-    );
-
-  if (!event)
-    return (
-      <div style={{ textAlign: 'center', padding: '4rem' }}>
-        <h1 style={{ color: 'var(--text-muted)' }}>Event Not Found</h1>
-        <Link href="/events" className="btn btn-outline" style={{ marginTop: '2rem' }}>
-          Back to events
-        </Link>
-      </div>
-    );
-
-  const showManagement = session?.user && event.canManage;
-
+  }
   return (
-    <div style={{ maxWidth: '1200px', margin: '0 auto', padding: '0 2rem 5rem 2rem' }}>
-      <Link
-        href="/events"
-        style={{
-          display: 'inline-flex',
-          alignItems: 'center',
-          gap: '0.5rem',
-          textDecoration: 'none',
-          color: 'var(--text-secondary)',
-          marginBottom: '2rem',
-          fontWeight: 500,
-        }}
+    <div className="tools">
+      <span role="status">{note}</span>
+      <button
+        aria-label={marked ? 'Remove saved event' : 'Save event'}
+        aria-pressed={marked}
+        onClick={async () =>
+          notify((await change(event.id, marked)) ? (marked ? 'Removed' : 'Saved') : 'Could not save')
+        }
       >
-        ← Explore All Events
-      </Link>
-
-      <div
-        className="booking-grid"
-        style={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) 400px',
-          gap: '4rem',
-          alignItems: 'start',
-        }}
-      >
-        {/* Left Side: Details */}
-        <div>
-          <header style={{ marginBottom: '2.5rem' }}>
-            <CoverArt event={event} />
-            <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '1rem' }}>
-              <span
-                style={{
-                  backgroundColor: 'rgba(184, 134, 11, 0.15)',
-                  color: 'var(--clover-green)',
-                  padding: '0.2rem 0.8rem',
-                  borderRadius: '20px',
-                  fontSize: '0.85rem',
-                  fontWeight: 600,
-                  border: '1px solid var(--glass-border)',
-                }}
-              >
-                {event.category}
-              </span>
-              <span
-                style={{
-                  backgroundColor: 'rgba(255, 255, 255, 0.05)',
-                  color: 'var(--text-secondary)',
-                  padding: '0.2rem 0.8rem',
-                  borderRadius: '20px',
-                  fontSize: '0.85rem',
-                }}
-              >
-                {event.status}
-              </span>
-            </div>
-            <h1
-              style={{
-                fontSize: '3.2rem',
-                lineHeight: 1.1,
-                marginBottom: '2rem',
-                color: 'var(--text-primary)',
-              }}
-            >
-              {event.name}
-            </h1>
-            <p
-              style={{
-                fontSize: '1.15rem',
-                color: 'var(--text-secondary)',
-                lineHeight: 1.8,
-                maxWidth: '800px',
-              }}
-            >
-              {event.description ||
-                'Join us for this majestic karyakram. Experience the elegance and grandeur of our premier venue.'}
-            </p>
-          </header>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '2rem', marginBottom: '3rem' }}>
-            <div className="glass-card" style={{ padding: '1.5rem', display: 'flex', gap: '1rem' }}>
-              <div style={{ fontSize: '1.5rem' }}>📅</div>
-              <div>
-                <h4
-                  style={{
-                    fontSize: '0.85rem',
-                    textTransform: 'uppercase',
-                    letterSpacing: '1px',
-                    color: 'var(--text-muted)',
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Date
-                </h4>
-                <p style={{ fontWeight: 600 }}>{eventDate(event.startTime, event.timeZone)}</p>
-              </div>
-            </div>
-            <div className="glass-card" style={{ padding: '1.5rem', display: 'flex', gap: '1rem' }}>
-              <div style={{ fontSize: '1.5rem' }}>🕒</div>
-              <div>
-                <h4
-                  style={{
-                    fontSize: '0.85rem',
-                    textTransform: 'uppercase',
-                    letterSpacing: '1px',
-                    color: 'var(--text-muted)',
-                    marginBottom: '0.25rem',
-                  }}
-                >
-                  Time
-                </h4>
-                <p style={{ fontWeight: 600 }}>
-                  {eventTime(event.startTime, event.timeZone)} – {eventTime(event.endTime, event.timeZone)} (
-                  {event.timeZone})
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="glass-card" style={{ padding: '2rem' }}>
-            <h3 style={{ marginBottom: '1.5rem', fontSize: '1.5rem' }}>Venue Information</h3>
-            <div style={{ display: 'flex', gap: '1.5rem' }}>
-              <div style={{ fontSize: '2.5rem' }}>🏛️</div>
-              <div>
-                <h4 style={{ fontSize: '1.3rem', fontWeight: 700, marginBottom: '0.25rem' }}>
-                  {event.venueName}
-                </h4>
-                <p style={{ color: 'var(--text-secondary)' }}>{event.venueAddress}</p>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* Right Side: Booking Card */}
-        <div
-          className="glass-card"
-          style={{
-            position: 'sticky',
-            top: '100px',
-            padding: '2rem',
-            border: '2px solid var(--clover-green)',
-          }}
-        >
-          <h3 style={{ textAlign: 'center', marginBottom: '1.5rem', fontSize: '1.2rem' }}>Reservation</h3>
-
-          <div
-            style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              marginBottom: '1.5rem',
-              paddingBottom: '1rem',
-              borderBottom: '1px solid var(--glass-border)',
-            }}
-          >
-            <span style={{ color: 'var(--text-secondary)' }}>Standard Entry</span>
-            <span style={{ fontWeight: 700, color: 'var(--clover-green)' }}>FREE</span>
-          </div>
-
-          <div style={{ marginBottom: '2rem' }}>
-            <p style={{ fontSize: '0.9rem', color: 'var(--text-muted)', marginBottom: '0.5rem' }}>
-              Remaining Capacity
-            </p>
-            <div
-              style={{
-                width: '100%',
-                height: '8px',
-                background: 'rgba(255,255,255,0.1)',
-                borderRadius: '4px',
-                overflow: 'hidden',
-                marginBottom: '0.5rem',
-              }}
-            >
-              <div
-                style={{
-                  width: `${Math.max(0, 100 - (event.currentAttendance / event.totalCapacity) * 100)}%`,
-                  height: '100%',
-                  background: 'var(--clover-green)',
-                }}
-              ></div>
-            </div>
-            <p style={{ fontSize: '0.85rem', fontWeight: 600, textAlign: 'right' }}>
-              {event.totalCapacity - event.currentAttendance} spots left
-            </p>
-          </div>
-
-          {message && (
-            <div
-              style={{
-                marginBottom: '1.5rem',
-                padding: '1rem',
-                borderRadius: '12px',
-                fontSize: '0.9rem',
-                background:
-                  message.type === 'success' ? 'rgba(94, 181, 87, 0.15)' : 'rgba(192, 85, 106, 0.15)',
-                border: `1px solid ${message.type === 'success' ? 'rgba(94, 181, 87, 0.4)' : 'rgba(192, 85, 106, 0.4)'}`,
-                color: message.type === 'success' ? 'var(--clover-light)' : '#f8a0b3',
-              }}
-            >
-              {message.text}
-            </div>
-          )}
-
-          <button
-            onClick={handleBookTicket}
-            disabled={
-              booking ||
-              status === 'loading' ||
-              message?.type === 'success' ||
-              event.status !== 'UPCOMING' ||
-              event.expired ||
-              event.currentAttendance >= event.totalCapacity
-            }
-            className="btn btn-primary"
-            style={{ width: '100%', padding: '1.2rem', fontSize: '1.1rem' }}
-          >
-            {event.expired || event.status !== 'UPCOMING'
-              ? 'Registration closed'
-              : event.currentAttendance >= event.totalCapacity
-                ? 'Sold out'
-                : booking
-                  ? 'Securing Spot...'
-                  : status === 'authenticated'
-                    ? 'Confirm Reservation'
-                    : 'Login to Book'}
-          </button>
-
-          {showManagement && (
-            <Link
-              href={`/events/manage/${id}`}
-              className="btn btn-outline"
-              style={{ width: '100%', marginTop: '1rem', fontSize: '0.9rem' }}
-            >
-              Manage This Karyakram
-            </Link>
-          )}
-
-          <p
-            style={{
-              textAlign: 'center',
-              fontSize: '0.8rem',
-              color: 'var(--text-muted)',
-              marginTop: '1.5rem',
-            }}
-          >
-            * Instant digital ticket will be issued upon confirmation.
-          </p>
-        </div>
-      </div>
-      {!!event.related?.length && (
-        <section style={{ marginTop: '2rem' }}>
-          <h2>Similar events</h2>
-          {event.related.map((x: { id: string; name: string; venueName: string }) => (
-            <p key={x.id} style={{ marginTop: '0.75rem' }}>
-              <Link prefetch={false} href={'/events/' + x.id}>
-                {x.name} · {x.venueName}
-              </Link>
-            </p>
-          ))}
-        </section>
-      )}
+        <Bookmark fill={marked ? 'currentColor' : 'none'} />
+      </button>
+      <button aria-label="Share event" onClick={share}>
+        <Share2 />
+      </button>
     </div>
   );
+}
+export default function EventDetails() {
+  const { id } = useParams<{ id: string }>();
+  const { data: session, status } = useSession();
+  const [event, setEvent] = useState<any>();
+  const [error, setError] = useState('');
+  const [attempt, retry] = useState(0);
+  const revision = useLiveEvent(id, 'attendee', !!event?.registered && status === 'authenticated');
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch('/api/v1/events/' + id, { signal: controller.signal })
+      .then(async (res) => {
+        if (!res.ok)
+          throw Error(res.status === 404 ? 'This event isn’t available.' : 'Couldn’t load the event.');
+        const data = await res.json();
+        if (!controller.signal.aborted) {
+          setEvent({ ...data.event, expired: Date.parse(data.event.endTime) <= Date.now() });
+          setError('');
+        }
+      })
+      .catch((e) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
+    return () => controller.abort();
+  }, [id, status, revision, attempt]);
+  const user = session?.user.id;
+  useEffect(() => {
+    if (
+      event?.id === id &&
+      event.status === 'UPCOMING' &&
+      Date.parse(event.endTime) > Date.now() &&
+      status !== 'loading'
+    )
+      activity(id, 'view', event.personalize ? 'ke.' + (user || 'guest') : undefined);
+  }, [event?.id, id, status, user, event?.personalize, event?.status, event?.endTime]);
+  if (!event || event.id !== id)
+    return (
+      <EventFrame>
+        <div className="wrap empty" role="status">
+          {error || 'Loading event…'}
+          {error && (
+            <>
+              <button className="outline" onClick={() => retry(attempt + 1)}>
+                Try again
+              </button>
+              <Link href="/events">Explore events</Link>
+            </>
+          )}
+        </div>
+      </EventFrame>
+    );
+  const rules = rulesSchema.parse(event.bookingRules);
+  const date = (v: string) => eventDate(v, event.timeZone);
+  const time = (v: string) => eventTime(v, event.timeZone);
+  const host = event.organization.name || event.creator.firstName + ' ' + event.creator.lastName;
+  const agenda = [
+    ...event.schedules,
+    ...rules.options
+      .filter((x) => x.kind === 'activity' && x.start)
+      .map((x) => ({ id: x.id, activityName: x.label, startTime: x.start, endTime: x.end })),
+  ].sort((a, b) => Date.parse(a.startTime) - Date.parse(b.startTime));
+  const place = event.online ? 'Online' : event.venueName;
+  const links = ['Overview', ...(agenda.length ? ['Schedule'] : []), 'Venue', 'Registration'];
+  return (
+    <EventFrame>
+      <div className="wrap row trail">
+        <Link href="/events">
+          <ArrowLeft /> All events
+        </Link>
+        <Actions event={event} user={user} key={id + user} />
+      </div>
+      <section className="hero">
+        <div className="wrap duo">
+          <div className="poster">
+            <CoverArt event={event} fill />
+          </div>
+          <div className="intro">
+            <div className="eyebrow">
+              {categories.find((c) => c.id === event.category)?.name || event.category} <span>✦</span>{' '}
+              {event.expired ? 'Ended' : event.status}
+            </div>
+            <h1>{event.name}</h1>
+            <p>
+              <CalendarDays />
+              {date(event.startTime)}
+              {date(event.startTime) !== date(event.endTime) && ' – ' + date(event.endTime)}
+            </p>
+            <p>
+              <Clock3 />
+              {time(event.startTime)} – {time(event.endTime)} · {event.timeZone}
+            </p>
+            <p>
+              <MapPin />
+              {place}
+              {!event.online && event.city && ' · ' + event.city}
+            </p>
+            <a className="gold" href="#registration">
+              {event.bookingStatus ? 'View registration' : 'Registration'} <ArrowUpRight />
+            </a>
+          </div>
+        </div>
+      </section>
+      <div className="tabs">
+        <nav className="wrap">
+          {links.map((s) => (
+            <a key={s} href={'#' + s.toLowerCase()}>
+              {s}
+            </a>
+          ))}
+        </nav>
+      </div>
+      <div className="wrap columns">
+        <div>
+          <section id="overview">
+            <div className="eyebrow">Overview</div>
+            <h2>About the event</h2>
+            <p className="copy">
+              {event.description ||
+                event.name +
+                  ' takes place ' +
+                  (event.online ? 'online' : 'at ' + event.venueName) +
+                  ' on ' +
+                  date(event.startTime) +
+                  '.'}
+            </p>
+            <div className="host">
+              <Landmark />
+              <div>
+                <small>Organized by</small>
+                <strong>{host}</strong>
+              </div>
+            </div>
+            {event.canManage && (
+              <Link className="outline" href={'/events/manage/' + id}>
+                Manage event <ArrowUpRight />
+              </Link>
+            )}
+          </section>
+          {!!agenda.length && (
+            <section id="schedule">
+              <h2>Schedule</h2>
+              {agenda.map((a) => (
+                <div className="slot" key={a.id}>
+                  <small>
+                    {date(a.startTime)} · {time(a.startTime)} – {time(a.endTime)}
+                  </small>
+                  <strong>{a.activityName}</strong>
+                  {a.description}
+                </div>
+              ))}
+            </section>
+          )}
+          <section id="venue">
+            <div className="eyebrow">Venue</div>
+            <h2>{place}</h2>
+            {!event.online && (
+              <>
+                <p>{event.venueAddress}</p>
+                <a
+                  className="outline"
+                  href={
+                    'https://www.openstreetmap.org/search?query=' +
+                    encodeURIComponent(event.venueName + ' ' + event.venueAddress)
+                  }
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  View map <ArrowUpRight />
+                </a>
+              </>
+            )}
+            {!!event.accessFeatures?.length && <p>Accessibility · {event.accessFeatures.join(', ')}</p>}
+            {!!event.unavailable?.length && <p>Unavailable · {event.unavailable.join(', ')}</p>}
+          </section>
+        </div>
+        <aside id="registration">
+          <div className="eyebrow">✦ &nbsp; Event access</div>
+          <h2>Registration</h2>
+          <Booking event={event} />
+          <small>
+            {event.expired ? 'Registration closed' : 'Registration closes'}{' '}
+            {date(rules.closes || event.endTime)} at {time(rules.closes || event.endTime)}.
+          </small>
+          {rules.refundUntil && (
+            <small>
+              Simulated refunds until {date(rules.refundUntil)}, {time(rules.refundUntil)}.
+            </small>
+          )}
+          {error && (
+            <p role="alert">
+              {error} <button onClick={() => retry(attempt + 1)}>Retry</button>
+            </p>
+          )}
+        </aside>
+      </div>
+      {!!event.related.length && (
+        <section className="wrap related">
+          <h2>More to explore</h2>
+          <div>
+            {event.related.map((x: any) => (
+              <Link key={x.id} href={'/events/' + x.id}>
+                <CoverArt event={x} thumbnail />
+                <small>{dateForRelated(x)}</small>
+                <h3>{x.name}</h3>
+                {x.venueName}
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+    </EventFrame>
+  );
+}
+function dateForRelated(x: { startTime: string; timeZone: string }) {
+  return eventDate(x.startTime, x.timeZone);
 }

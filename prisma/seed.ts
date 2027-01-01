@@ -223,7 +223,8 @@ async function seed() {
             ticketType: 'GENERAL',
             totalPrice: 0,
             status: 'APPROVED',
-            qrCodeUrl: 'TKT-' + randomBytes(16).toString('hex').toUpperCase(),
+            passId: randomBytes(16).toString('hex'),
+            passState: 'ACTIVE',
           },
         },
       },
@@ -235,6 +236,70 @@ async function seed() {
   const workspace = await prisma.organization.findUniqueOrThrow({ where: { userId: admin.id } });
   const timeZone = 'Asia/Kolkata';
   // This local sample illustrates a custom poster alongside the default wallpapers.
+  // A standalone demo so older bookings and organizer edits keep their dates.
+  const showDate = formatInTimeZone(new Date(Date.now() + 14 * 86400000), timeZone, 'yyyy-MM-dd');
+  const at = (time: string) => fromZonedTime(showDate + 'T' + time, timeZone).toISOString();
+  const showId = 'local-demo-swaranjali';
+  await prisma.event.upsert({
+    where: { id: showId },
+    update: {},
+    create: {
+      id: showId,
+      creatorId: admin.id,
+      organizationId: workspace.id,
+      name: 'Swaranjali',
+      category: 'CONCERTS',
+      venueName: 'Bal Gandharva Rang Mandir',
+      venueAddress: 'Jangali Maharaj Road, Shivajinagar, Pune',
+      city: 'Pune',
+      description:
+        'An evening of Hindustani music in Pune. Join a guided listening session before the concert, then hear the sitar and tabla in conversation as the evening raags unfold.',
+      timeZone,
+      date: new Date(showDate),
+      startTime: at('17:00'),
+      endTime: at('21:00'),
+      totalCapacity: 200,
+      bannerImageUrl: '/covers/raag.svg',
+      accessFeatures: ['Step-free entrance', 'Accessible seating'],
+      zones: {
+        create: [
+          { name: 'Main hall', capacity: 170, type: 'SEATING', id: showId + '-hall' },
+          { name: 'Balcony', capacity: 30, type: 'VIP', id: showId + '-balcony' },
+        ],
+      },
+      bookingRules: {
+        closes: at('18:00'),
+        entry: 'multiple',
+        options: [
+          { id: 'general', label: 'Main hall', kind: 'pass', capacity: 170, zone: showId + '-hall' },
+          {
+            id: 'balcony',
+            label: 'Balcony',
+            kind: 'pass',
+            capacity: 30,
+            zone: showId + '-balcony',
+            price: 45000,
+            restricted: true,
+          },
+          {
+            id: 'listening',
+            label: 'Guided listening session',
+            kind: 'activity',
+            capacity: 32,
+            start: at('17:00'),
+            end: at('17:45'),
+            attendance: true,
+          },
+        ],
+      },
+      schedules: {
+        create: [
+          { activityName: 'Sitar and tabla recital', startTime: at('18:00'), endTime: at('20:30') },
+          { activityName: 'A conversation with the artists', startTime: at('20:30'), endTime: at('21:00') },
+        ],
+      },
+    },
+  });
   const musicId = 'local-demo-concerts-pune';
   const poster = '/covers/raag.svg';
   await prisma.event.updateMany({

@@ -86,7 +86,19 @@ export async function similar(db: PrismaClient, id: string) {
   }
   const events = await db.event.findMany({
     where: { id: { in: ids }, status: 'UPCOMING', endTime: { gt: new Date() } },
-    select: { id: true, name: true, venueName: true },
+    select: {
+      id: true,
+      name: true,
+      venueName: true,
+      startTime: true,
+      timeZone: true,
+      bannerImageUrl: true,
+      category: true,
+      coverX: true,
+      coverY: true,
+      coverZoom: true,
+      coverShade: true,
+    },
   });
   return events.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id)).slice(0, 3);
 }

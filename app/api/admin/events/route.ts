@@ -17,6 +17,7 @@ const eventInput = z.object({
   organizationId: z.string().trim().min(1).max(100).optional(),
   name: text,
   category: text,
+  description: z.string().trim().max(5000).optional(),
   venueName: text,
   venueAddress: text,
   city: z.string().trim().max(100).optional(),

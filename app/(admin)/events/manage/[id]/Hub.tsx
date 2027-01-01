@@ -7,6 +7,9 @@ import { useParams, useRouter } from 'next/navigation';
 import type { LiveEvent } from '@/types/live';
 import Link from 'next/link';
 import { useSession } from 'next-auth/react';
+import { MapPinned, ScanLine, Users, Megaphone } from 'lucide-react';
+import { transact } from '@/components/events/Booking';
+import RegistrationSettings from '@/components/events/RegistrationSettings';
 import { EditCover } from '@/components/covers/CoverPicker';
 
 type Attendee = { id: string; user: { firstName: string; lastName: string }; _count: { checkIns: number } };
@@ -15,6 +18,30 @@ function Roster({ id }: { id: string }) {
   const [next, setNext] = useState<string | null>('');
   const [pending, setPending] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [notice, notify] = useState('');
+  async function revoke(r: Attendee) {
+    if (
+      !confirm(
+        'Revoke this registration for ' +
+          r.user.firstName +
+          ' ' +
+          r.user.lastName +
+          '? This cancels the entire team if they registered together.',
+      )
+    )
+      return;
+    setPending(true);
+    try {
+      await transact(id, { action: 'revoke', registrationId: r.id });
+      setRows([]);
+      setNext('');
+      notify('Registration revoked. Reload attendees to see the updated list.');
+    } catch (e) {
+      notify((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
   async function load() {
     if (pending || next === null) return;
     setPending(true);
@@ -39,9 +66,13 @@ function Roster({ id }: { id: string }) {
   return (
     <section className="glass-card" style={{ padding: 24, marginTop: 24 }}>
       <h2>Attendees</h2>
+      <p role="status">{notice}</p>
       {rows.map((r) => (
         <p key={r.id}>
-          {r.user.firstName} {r.user.lastName} · {r._count.checkIns ? 'Checked in' : 'Registered'}
+          {r.user.firstName} {r.user.lastName} · {r._count.checkIns ? 'Admitted' : 'Registered'}{' '}
+          <button className="btn btn-outline" disabled={pending} onClick={() => revoke(r)}>
+            Revoke registration
+          </button>
         </p>
       ))}
       {next === null && !rows.length && <p>No registrations yet.</p>}
@@ -82,7 +113,7 @@ export default function EventManagementHub() {
   if (!event) return <div style={{ textAlign: 'center', padding: '5rem' }}>Event not found</div>;
 
   return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto' }}>
+    <div className="event-ops" style={{ maxWidth: '1000px', margin: '0 auto' }}>
       <header style={{ marginBottom: '3rem' }}>
         <Link
           href="/dashboard"
@@ -97,12 +128,11 @@ export default function EventManagementHub() {
           ← Back to Dashboard
         </Link>
         <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Management Centre: {event.name}</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>
-          Central command for royal operations and attendee management.
-        </p>
+        <p style={{ color: 'var(--text-secondary)' }}>Manage registrations, staff and event access.</p>
       </header>
 
       <EditCover event={event} />
+      <RegistrationSettings id={String(id)} />
       {/* Royal Metrics Bar */}
       <div
         style={{
@@ -200,7 +230,9 @@ export default function EventManagementHub() {
                 marginBottom: '1.5rem',
               }}
             >
-              <div style={{ fontSize: '3rem' }}>🛰️</div>
+              <div style={{ fontSize: '3rem' }}>
+                <MapPinned />
+              </div>
               <div
                 style={{
                   display: 'flex',
@@ -261,10 +293,12 @@ export default function EventManagementHub() {
             onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-10px)')}
             onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
           >
-            <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>🛂</div>
+            <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>
+              <ScanLine />
+            </div>
             <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Admission Portal</h2>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-              Process attendee ingress, scan digital passes, and authorize royal entry.
+              Verify signed passes, record exits and check activity access.
             </p>
             <div style={{ marginTop: '2rem', color: 'var(--btn-primary-bg)', fontWeight: 700 }}>
               Open Scanner →
@@ -285,10 +319,12 @@ export default function EventManagementHub() {
               onMouseEnter={(e) => (e.currentTarget.style.transform = 'translateY(-10px)')}
               onMouseLeave={(e) => (e.currentTarget.style.transform = 'translateY(0)')}
             >
-              <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>💂</div>
-              <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Staff Orchestration</h2>
+              <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>
+                <Users />
+              </div>
+              <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Staff & shifts</h2>
               <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-                Invite royal staff, manage event acceptance, and build the sovereign duty timetable.
+                Invite staff and assign shifts to each zone.
               </p>
               <div style={{ marginTop: '2rem', color: 'var(--btn-primary-bg)', fontWeight: 700 }}>
                 Manage Staff →
@@ -306,8 +342,10 @@ export default function EventManagementHub() {
             border: '1px dashed var(--clover-light)',
           }}
         >
-          <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>📢</div>
-          <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Sovereign Dispatch</h2>
+          <div style={{ fontSize: '3rem', marginBottom: '1.5rem' }}>
+            <Megaphone />
+          </div>
+          <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>Announcements</h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
             Issue emergency broadcasts and urgent notifications to registered attendees and assigned staff.
           </p>

@@ -12,6 +12,7 @@
     "db:backup": "node scripts/maintenance.mjs backup",
     "db:verify": "node scripts/maintenance.mjs verify",
     "db:restore": "node scripts/maintenance.mjs restore",
+    "test:registration": "node scripts/local.mjs --registration",
     "test:discovery":"node scripts/local.mjs --discovery",
     "test:media": "node scripts/local.mjs --media",
     "test:reliability": "node scripts/local.mjs --reliability",

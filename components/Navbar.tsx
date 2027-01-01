@@ -14,9 +14,9 @@ function listenTheme(callback: () => void) {
 
 export default function Navbar() {
   const pathname = usePathname();
-  return ['/', '/events', '/login', '/register', '/forgot-password', '/organizer'].includes(
-    pathname,
-  ) ? null : (
+  return /^\/events\/[^/]+\/?$/.test(pathname) ||
+    pathname === '/tickets' ||
+    ['/', '/events', '/login', '/register', '/forgot-password', '/organizer'].includes(pathname) ? null : (
     <WorkspaceNavbar />
   );
 }

@@ -1,5 +1,5 @@
 // Dedicated loopback-only demo. Never read or migrate the caller's DATABASE_URL.
-import { randomBytes } from 'node:crypto';
+import { randomBytes, generateKeyPairSync } from 'node:crypto';
 import { rmSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
@@ -11,7 +11,8 @@ import { withDatabase, scratch, migrations } from './database.mjs';
 import { scheduled } from './backups.mjs';
 import { migrate } from './prepare-local.mjs';
 
-const discovery = process.argv.includes('--discovery');
+const registration = process.argv.includes('--registration');
+const discovery = registration || process.argv.includes('--discovery');
 const media = discovery || process.argv.includes('--media');
 const reliability = media || process.argv.includes('--reliability');
 const test = process.argv.includes('--test');
@@ -32,6 +33,13 @@ if (!existsSync(keys))
     flag: 'wx',
   });
 const { db, auth, password } = JSON.parse(readFileSync(keys, 'utf8'));
+const signer = resolve(dir, 'ticket-key.der');
+if (!existsSync(signer))
+  writeFileSync(signer, generateKeyPairSync('ed25519').privateKey.export({ format: 'der', type: 'pkcs8' }), {
+    mode: 0o600,
+    flag: 'wx',
+  });
+process.env.TICKET_PRIVATE_KEY = readFileSync(signer).toString('base64');
 const origin = 'http://127.0.0.1:' + port;
 Object.assign(process.env, {
   APP_ENV: staging ? 'staging' : test || reliability ? 'testing' : 'development',
@@ -110,7 +118,7 @@ try {
               'node_modules/ts-node/dist/bin.js',
               '--project',
               'tsconfig.seed.json',
-              discovery ? 'tests/discovery.ts' : 'tests/media.ts',
+              registration ? 'tests/registration.ts' : discovery ? 'tests/discovery.ts' : 'tests/media.ts',
             ],
             {
               ...process.env,

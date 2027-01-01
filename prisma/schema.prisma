@@ -142,34 +142,36 @@ model UserPreference {
 // ==========================================
 
 model Event {
-  organizationId String       @map("organization_id")
-  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
-  id             String       @id @default(uuid()) @map("event_id")
-  name           String       @map("event_name")
-  description    String?      @map("event_description")
-  category       String       @map("event_category") // SPORTS, CONCERTS, CONFERENCES
-  venueName      String       @map("venue_name")
-  venueAddress   String       @map("venue_address")
+  bookingRules   Json           @default("{}")
+  queues         BookingQueue[]
+  organizationId String         @map("organization_id")
+  organization   Organization   @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  id             String         @id @default(uuid()) @map("event_id")
+  name           String         @map("event_name")
+  description    String?        @map("event_description")
+  category       String         @map("event_category") // SPORTS, CONCERTS, CONFERENCES
+  venueName      String         @map("venue_name")
+  venueAddress   String         @map("venue_address")
   city           String?
-  accessFeatures String[]     @default([])
-  unavailable    String[]     @default([])
-  online         Boolean      @default(false)
+  accessFeatures String[]       @default([])
+  unavailable    String[]       @default([])
+  online         Boolean        @default(false)
   bookmarks      SavedEvent[]
   latitude       Float?
   longitude      Float?
 
-  date              DateTime    @map("event_date")
-  timeZone          String      @default("UTC") @map("time_zone")
-  startTime         DateTime    @map("event_start_time")
-  endTime           DateTime    @map("event_end_time")
-  totalCapacity     Int         @map("total_capacity")
-  currentAttendance Int         @default(0) @map("current_attendance")
-  status            String      @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
-  bannerImageUrl    String?     @map("banner_image_url")
-  coverX            Int         @default(50) @map("cover_x")
-  coverY            Int         @default(50) @map("cover_y")
-  coverZoom         Int         @default(100) @map("cover_zoom")
-  coverShade        Int         @default(0) @map("cover_shade")
+  date              DateTime          @map("event_date")
+  timeZone          String            @default("UTC") @map("time_zone")
+  startTime         DateTime          @map("event_start_time")
+  endTime           DateTime          @map("event_end_time")
+  totalCapacity     Int               @map("total_capacity")
+  currentAttendance Int               @default(0) @map("current_attendance")
+  status            String            @default("UPCOMING") // UPCOMING, ONGOING, COMPLETED, CANCELLED
+  bannerImageUrl    String?           @map("banner_image_url")
+  coverX            Int               @default(50) @map("cover_x")
+  coverY            Int               @default(50) @map("cover_y")
+  coverZoom         Int               @default(100) @map("cover_zoom")
+  coverShade        Int               @default(0) @map("cover_shade")
   discovery         DiscoveryRank?
   signals           DiscoverySignal[]
   upload            EventCover?
@@ -195,24 +197,24 @@ model Event {
 
 // Keep image bytes out of regular event and ticket queries.
 model EventCover {
-  id        String @id
-  eventId   String @unique @map("event_id")
-  event     Event  @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  asset     MediaAsset @relation(fields: [id], references: [id], onDelete: Restrict)
+  id      String     @id
+  eventId String     @unique @map("event_id")
+  event   Event      @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  asset   MediaAsset @relation(fields: [id], references: [id], onDelete: Restrict)
 }
 
 // Historical ownership survives event deletion. Only EventCover grants public access.
 model MediaAsset {
-  id             String @id
+  id             String       @id
   organizationId String?
   eventId        String?
   ownerId        String
   kind           String
   state          String
-  files          Json @db.JsonB
+  files          Json         @db.JsonB
   bytes          Int
-  deleteAt       DateTime? @db.Timestamptz(3)
-  createdAt      DateTime @default(now())
+  deleteAt       DateTime?    @db.Timestamptz(3)
+  createdAt      DateTime     @default(now())
   cover          EventCover?
   legacy         LegacyCover?
 
@@ -223,7 +225,7 @@ model MediaAsset {
 
 // A temporary fallback for pre-0005 uploads only.
 model LegacyCover {
-  id        String @id
+  id        String     @id
   asset     MediaAsset @relation(fields: [id], references: [id], onDelete: Cascade)
   image     Bytes
   thumbnail Bytes
@@ -286,27 +288,40 @@ model TicketType {
 }
 
 model Registration {
+  team                String?
+  leader              String?
+  selections          String[]        @default([])
+  expires             DateTime?
+  payment             String          @default("NONE")
+  passState           String          @default("NONE")
+  passId              String?         @unique
+  answer              String?
+  visits              GateVisit[]
+  queues              BookingQueue[]
+  notices             BookingNotice[]
   confirmationReadyAt DateTime?
-  id                  String    @id @default(uuid()) @map("registration_id")
-  userId              String    @map("user_id")
-  user                User      @relation(fields: [userId], references: [id])
-  eventId             String    @map("event_id")
-  event               Event     @relation(fields: [eventId], references: [id])
-  ticketType          String    @map("ticket_type") // VIP, GENERAL, STANDING, ACCESSIBLE
-  quantity            Int       @default(1)
-  totalPrice          Float     @map("total_price")
-  status              String    @default("PENDING") // PENDING, APPROVED, REJECTED, WAITLISTED, CANCELLED
-  seatZone            String?   @map("seat_zone")
-  seatNumber          String?   @map("seat_number")
-  qrCodeUrl           String?   @map("qr_code_url")
-  registrationDate    DateTime  @default(now()) @map("registration_date")
-  approvalDate        DateTime? @map("approval_date")
-  createdAt           DateTime  @default(now()) @map("created_at")
-  updatedAt           DateTime  @updatedAt @map("updated_at")
+  id                  String          @id @default(uuid()) @map("registration_id")
+  userId              String          @map("user_id")
+  user                User            @relation(fields: [userId], references: [id])
+  eventId             String          @map("event_id")
+  event               Event           @relation(fields: [eventId], references: [id])
+  ticketType          String          @map("ticket_type") // VIP, GENERAL, STANDING, ACCESSIBLE
+  quantity            Int             @default(1)
+  totalPrice          Float           @map("total_price")
+  status              String          @default("PENDING") // PENDING, APPROVED, REJECTED, WAITLISTED, CANCELLED
+  seatZone            String?         @map("seat_zone")
+  seatNumber          String?         @map("seat_number")
+  qrCodeUrl           String?         @map("qr_code_url")
+  registrationDate    DateTime        @default(now()) @map("registration_date")
+  approvalDate        DateTime?       @map("approval_date")
+  createdAt           DateTime        @default(now()) @map("created_at")
+  updatedAt           DateTime        @updatedAt @map("updated_at")
 
   checkIns CheckIn[]
 
   @@unique([eventId, id, userId])
+  @@index([team])
+  @@index([expires])
   @@index([userId, status, registrationDate])
   @@index([eventId, status, registrationDate])
   @@index([eventId, qrCodeUrl])
@@ -383,55 +398,116 @@ model StaffDuty {
 }
 
 model ApiBucket {
- key String @id
- tokens Float
- touched DateTime @db.Timestamptz(3)
- consumed Boolean
- @@index([touched])
+  key      String   @id
+  tokens   Float
+  touched  DateTime @db.Timestamptz(3)
+  consumed Boolean
+
+  @@index([touched])
 }
+
 model ApiReceipt {
- key String @id
- fingerprint String
- status Int
- body Json @db.JsonB
- expires DateTime @db.Timestamptz(3)
- @@index([expires])
+  key         String   @id
+  fingerprint String
+  status      Int
+  body        Json     @db.JsonB
+  expires     DateTime @db.Timestamptz(3)
+
+  @@index([expires])
 }
 
 model EnvironmentBinding {
- id Int @id
- name String
+  id   Int    @id
+  name String
 }
 
 model DiscoverySignal {
   eventId String
-  event Event @relation(fields:[eventId],references:[id],onDelete:Cascade)
-  hour DateTime @db.Timestamptz(3)
-  kind String
-  count Int @default(1)
-  @@id([eventId,hour,kind])
+  event   Event    @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  hour    DateTime @db.Timestamptz(3)
+  kind    String
+  count   Int      @default(1)
+
+  @@id([eventId, hour, kind])
   @@index([hour])
 }
 
 model DiscoveryDedup {
-  key String @id
+  key     String   @id
   expires DateTime @db.Timestamptz(3)
+
   @@index([expires])
 }
 
 model DiscoveryRank {
-  eventId String @id
-  event Event @relation(fields:[eventId],references:[id],onDelete:Cascade)
-  trend Float @default(0)
-  related String[] @default([])
+  eventId   String    @id
+  event     Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  trend     Float     @default(0)
+  related   String[]  @default([])
   relatedAt DateTime? @db.Timestamptz(3)
 }
 
 model DiscoveryProfile {
-  userId String @id
-  user User @relation(fields:[userId],references:[id],onDelete:Cascade)
-  enabled Boolean @default(true)
-  peers String[] @default([])
+  userId    String    @id
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  enabled   Boolean   @default(true)
+  peers     String[]  @default([])
   refreshed DateTime? @db.Timestamptz(3)
+
   @@index([refreshed])
+}
+
+model BookingQueue {
+  id             String       @id @default(uuid())
+  eventId        String
+  event          Event        @relation(fields: [eventId], references: [id])
+  registrationId String
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  activity       String       @default("")
+  status         String       @default("WAITING")
+  auto           Boolean      @default(false)
+  skipped        Int          @default(0)
+  queuedAt       DateTime     @default(now()) @db.Timestamptz(6)
+  expires        DateTime?
+
+  @@index([eventId, status, queuedAt])
+  @@index([expires])
+}
+
+model GateVisit {
+  id             String       @id @default(uuid())
+  registrationId String
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  zoneId         String
+  activity       String       @default("")
+  entered        DateTime     @default(now())
+  exited         DateTime?
+
+  @@index([registrationId, activity, entered])
+}
+
+model BookingHistory {
+  id      String   @id @default(uuid())
+  eventId String
+  subject String
+  actor   String
+  domain  String
+  before  String
+  after   String
+  reason  String
+  at      DateTime @default(dbgenerated("clock_timestamp()")) @db.Timestamptz(6)
+
+  @@index([eventId, at])
+}
+
+model BookingNotice {
+  id             String       @id @default(uuid())
+  registrationId String
+  registration   Registration @relation(fields: [registrationId], references: [id])
+  message        String
+  created        DateTime     @default(now())
+  deliverAt      DateTime?    @default(now())
+  attempts       Int          @default(0)
+
+  @@index([deliverAt])
 }

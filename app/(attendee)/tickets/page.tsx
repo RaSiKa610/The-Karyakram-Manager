@@ -1,202 +1,318 @@
 'use client';
-
-import { apiFetch } from '@/lib/api/client';
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useSession } from 'next-auth/react';
-import { useRouter } from 'next/navigation';
-import CoverArt from '@/components/covers/CoverArt';
 import Link from 'next/link';
-import { eventDate, eventTime } from '@/lib/time';
+import { useRouter } from 'next/navigation';
+import Image from 'next/image';
 import QRCode from 'qrcode';
+import { ArrowUpRight } from 'lucide-react';
+import { EventFrame, Booking, transact } from '@/components/events/Booking';
+import { eventDate, eventTime } from '@/lib/time';
+import { rulesSchema, money, selection } from '@/lib/registrations/rules';
+import { apiFetch } from '@/lib/api/client';
 
-export default function TicketsPage() {
-  const { data: session, status } = useSession();
-  const router = useRouter();
-  const [registrations, setRegistrations] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-
+function Pass({ code, label, until }: { code: string; label: string; until?: number }) {
+  const [image, setImage] = useState('');
+  const [copied, setCopied] = useState(false);
   useEffect(() => {
-    if (status === 'unauthenticated') {
-      router.push('/login');
-      return;
-    }
-
-    const fetchTickets = async () => {
-      try {
-        const res = await apiFetch('/api/v1/user/tickets');
-        if (res.ok) {
-          const data = await res.json();
-          // Generate QR codes for each ticket
-          const ticketsWithQr = await Promise.all(
-            data.registrations.map(async (reg: any) => {
-              const qrDataUrl = await QRCode.toDataURL(reg.qrCodeUrl || 'INVALID');
-              return { ...reg, qrDataUrl };
-            }),
-          );
-          setRegistrations(ticketsWithQr);
-        }
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
+    let active = true;
+    QRCode.toDataURL(code, { width: 340, margin: 3 }).then((url) => {
+      if (active) setImage(url);
+    });
+    return () => {
+      active = false;
     };
-
-    if (status === 'authenticated') fetchTickets();
-  }, [status, router]);
-
-  if (loading)
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '60vh' }}>
-        <div className="royal-loader">Fetching Tickets...</div>
-      </div>
-    );
-
+  }, [code]);
   return (
-    <div style={{ maxWidth: '900px', margin: '0 auto', paddingBottom: '5rem' }}>
-      <header style={{ marginBottom: '3rem', textAlign: 'center' }}>
-        <h1 style={{ fontSize: '3rem', marginBottom: '0.5rem' }}>My Royal Passes</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Your secured reservations for upcoming karyakrams.</p>
-      </header>
-
-      {registrations.length === 0 ? (
-        <div className="glass-card" style={{ padding: '4rem', textAlign: 'center' }}>
-          <div style={{ fontSize: '4rem', marginBottom: '1.5rem', opacity: 0.3 }}>🎟️</div>
-          <h2 style={{ fontSize: '1.5rem', marginBottom: '1rem' }}>No Tickets Found</h2>
-          <p style={{ color: 'var(--text-secondary)', marginBottom: '2rem' }}>
-            You haven&apos;t reserved a spot in any karyakram yet.
-          </p>
-          <Link href="/events" className="btn btn-primary">
-            Discover Events
-          </Link>
+    <div className="qr">
+      <strong>{label}</strong>
+      {image && <Image unoptimized width={180} height={180} src={image} alt={label + ' QR code'} />}
+      {!!until && <small>Refreshes automatically · valid for 30 seconds</small>}
+      <button
+        className="outline"
+        onClick={() =>
+          navigator.clipboard.writeText(code).then(
+            () => setCopied(true),
+            () => window.prompt('Copy ticket code', code),
+          )
+        }
+      >
+        {copied ? 'Copied' : 'Copy code'}
+      </button>
+    </div>
+  );
+}
+function Timer({ until, refresh }: { until: string; refresh: () => void }) {
+  const [left, setLeft] = useState(() => Math.ceil((Date.parse(until) - Date.now()) / 1000));
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const n = Math.ceil((Date.parse(until) - Date.now()) / 1000);
+      setLeft(n);
+      if (n <= 0) {
+        clearInterval(timer);
+        refresh();
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [until, refresh]);
+  return (
+    <>
+      <strong role="timer">
+        {left > 0 ? Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0') + ' left' : 'Expired'}
+      </strong>
+      <span role="status">
+        {left <= 0 ? 'This offer expired.' : left < 60 ? 'Less than one minute remaining.' : ''}
+      </span>
+    </>
+  );
+}
+function TicketCard({ r, refresh, print }: { r: any; refresh: () => void; print: (id: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [answer, setAnswer] = useState('');
+  const e = r.event;
+  const rules = rulesSchema.parse(e.bookingRules);
+  const items = selection(rules, r.selections);
+  const price = money(Math.round(r.totalPrice * r.teamSize * 100));
+  const approved = r.status === 'APPROVED';
+  async function act(action: string, activity?: string, simulate = false) {
+    if (
+      ['cancel', 'regenerate', 'drop', 'decline'].includes(action) &&
+      !window.confirm(
+        action === 'regenerate'
+          ? 'Invalidate all previous codes for this pass?'
+          : action === 'cancel' && r.teamSize > 1 && r.leader
+            ? 'Cancel registration for the whole team?'
+            : 'Remove this reservation?',
+      )
+    )
+      return;
+    setBusy(true);
+    setMessage('');
+    try {
+      await transact(e.id, { action, activity, answer, simulate });
+      refresh();
+    } catch (err) {
+      setMessage((err as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <article className="ticket">
+      <div className="fields">
+        <div className="eyebrow">
+          {
+            {
+              APPROVED: 'Confirmed',
+              PENDING: 'Awaiting approval',
+              DRAFT: 'Forming team',
+              HELD: 'Reserved',
+              WAITLISTED: 'On the waitlist',
+            }[String(r.status)]
+          }{' '}
+          {r.teamSize > 1 && ' · Team of ' + r.teamSize}
         </div>
-      ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>
-          {registrations.map((reg) => (
-            <div
-              key={reg.id}
-              className="glass-card"
-              style={{
-                display: 'flex',
-                padding: '0',
-                overflow: 'hidden',
-                borderLeft: '8px solid var(--btn-primary-bg)',
-                minHeight: '220px',
-                flexDirection: 'row',
-                flexWrap: 'wrap',
-              }}
-            >
-              <div style={{ flex: '1 0 100%', height: 'clamp(120px,21vw,210px)', position: 'relative' }}>
-                <CoverArt event={reg.event} fill />
-              </div>
-              {/* Left Side: Ticket Details */}
-              <div
-                style={{
-                  flex: '1 1 400px',
-                  padding: '2rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  borderRight: '2px dashed var(--glass-border)',
-                }}
+        <h2>
+          <Link href={'/events/' + e.id}>
+            {e.name} <ArrowUpRight />
+          </Link>
+        </h2>
+        <div>
+          {eventDate(e.startTime, e.timeZone)} · {eventTime(e.startTime, e.timeZone)}
+          <br />
+          {e.online ? 'Online' : e.venueName}
+        </div>
+        {r.team && (
+          <>
+            <span>Share this code with your team</span>
+            <code>{r.team}</code>
+            {r.leader && r.teamSize > 1 && <Booking event={e} submit done={refresh} />}
+          </>
+        )}
+        {items.map((x) => (
+          <div key={x.id} className="row">
+            <span>
+              {x.label} · {money(x.price)}
+            </span>
+            {(approved || (r.status === 'HELD' && r.leader)) && x.kind === 'activity' && !x.required && (
+              <button disabled={busy} onClick={() => act('drop', x.id)}>
+                Remove
+              </button>
+            )}
+          </div>
+        ))}
+        {r.status === 'HELD' && (
+          <>
+            <Timer until={r.expires} refresh={refresh} />
+            <p>Review the places listed above. Only these selections will be confirmed.</p>
+            {r.leader && rules.prompt && (
+              <label>
+                {rules.prompt}
+                <input maxLength={500} value={answer} onChange={(e) => setAnswer(e.target.value)} />
+              </label>
+            )}
+            {r.leader && (
+              <button
+                className="primary"
+                disabled={busy}
+                onClick={() => act('confirm', undefined, !!r.totalPrice)}
               >
-                <div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      justifyContent: 'space-between',
-                      alignItems: 'flex-start',
-                      marginBottom: '1rem',
-                    }}
-                  >
-                    <span
-                      style={{
-                        fontSize: '0.8rem',
-                        textTransform: 'uppercase',
-                        letterSpacing: '2px',
-                        color: 'var(--btn-primary-bg)',
-                        fontWeight: 800,
-                      }}
-                    >
-                      Digital Entry Pass
-                    </span>
-                    <span style={{ fontSize: '0.85rem', fontWeight: 600, opacity: 0.7 }}>
-                      #{reg.id.split('-')[0].toUpperCase()}
-                    </span>
-                  </div>
-                  <h2 style={{ fontSize: '1.8rem', marginBottom: '0.5rem' }}>{reg.event.name}</h2>
-                  <p style={{ color: 'var(--text-secondary)', fontSize: '1rem' }}>🏛️ {reg.event.venueName}</p>
-                </div>
-
-                <div
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: '1fr 1fr',
-                    gap: '1.5rem',
-                    marginTop: '1.5rem',
-                  }}
-                >
-                  <div>
-                    <p
-                      style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}
-                    >
-                      Date
-                    </p>
-                    <p style={{ fontWeight: 600 }}>{eventDate(reg.event.startTime, reg.event.timeZone)}</p>
-                  </div>
-                  <div>
-                    <p
-                      style={{ fontSize: '0.75rem', textTransform: 'uppercase', color: 'var(--text-muted)' }}
-                    >
-                      Time
-                    </p>
-                    <p style={{ fontWeight: 600 }}>
-                      {eventTime(reg.event.startTime, reg.event.timeZone)} ({reg.event.timeZone})
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Right Side: QR Code Area */}
-              <div
-                style={{
-                  width: '220px',
-                  background: 'rgba(255,255,255,0.03)',
-                  padding: '2rem',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  textAlign: 'center',
-                }}
-              >
-                <div
-                  style={{
-                    background: 'white',
-                    padding: '10px',
-                    borderRadius: '12px',
-                    marginBottom: '1rem',
-                    boxShadow: '0 8px 24px rgba(0,0,0,0.1)',
-                  }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={reg.qrDataUrl} alt="Ticket QR Code" style={{ width: '130px', height: '130px' }} />
-                </div>
-                <p
-                  style={{
-                    fontSize: '0.75rem',
-                    fontWeight: 700,
-                    color: 'var(--text-primary)',
-                    letterSpacing: '1px',
-                  }}
-                >
-                  <span style={{ overflowWrap: 'anywhere' }}>{reg.qrCodeUrl}</span>
-                </p>
-              </div>
+                {r.totalPrice ? 'Simulate payment · ' + price : 'Confirm reservation'}
+              </button>
+            )}
+          </>
+        )}
+        {!r.leader && !approved && <small>The team leader manages this reservation.</small>}
+        {r.queues.map((q: any) => {
+          const x = rules.options.find((x) => x.id === q.activity);
+          return (
+            <div className="fields" key={q.id}>
+              {x?.label || 'Event'} · {q.status === 'OFFERED' ? 'Place offered' : 'Waiting'}
+              {q.skipped > 0 && ' · Passed over ' + q.skipped + ' of 3 times'}
+              {x && q.status === 'OFFERED' && (
+                <>
+                  <Timer until={q.expires} refresh={refresh} />
+                  <button disabled={busy} className="primary" onClick={() => act('accept', x.id, !!x.price)}>
+                    {x.price ? 'Simulate payment · ' + money(x.price) : 'Accept place'}
+                  </button>
+                </>
+              )}
+              {x && (
+                <button disabled={busy} onClick={() => act('decline', x.id)}>
+                  Leave activity waitlist
+                </button>
+              )}
             </div>
+          );
+        })}
+        {approved && r.totalPrice > 0 && (
+          <small>Simulated payment · {money(Math.round(r.totalPrice * 100))} per person</small>
+        )}
+        {!!r.visits.length && <strong>Checked in</strong>}
+        <details>
+          <summary>Manage registration</summary>
+          {r.qrCodeUrl && (
+            <>
+              <button className="outline" disabled={busy} onClick={() => act('regenerate')}>
+                Replace QR
+              </button>{' '}
+              <button className="outline" onClick={() => print(r.id)}>
+                Printable pass with ID
+              </button>
+            </>
+          )}
+          {(r.leader || r.status === 'DRAFT') && (
+            <button disabled={busy} className="outline" onClick={() => act('cancel')}>
+              {r.leader && r.teamSize > 1 ? 'Cancel team registration' : 'Cancel registration'}
+            </button>
+          )}
+        </details>
+        {message && <p role="alert">{message}</p>}
+      </div>
+      {r.qrCodeUrl && (
+        <div>
+          <Pass code={r.qrCodeUrl} label="Event entry" until={r.until} />
+          {r.codes.map((c: any) => (
+            <Pass code={c.code} key={c.label} label={c.label} until={c.until} />
           ))}
         </div>
       )}
-    </div>
+    </article>
+  );
+}
+export default function TicketsPage() {
+  const router = useRouter();
+  const { status } = useSession();
+  const [data, setData] = useState<any>(null);
+  const [error, setError] = useState('');
+  const [version, setVersion] = useState(0);
+  const [printing, print] = useState('');
+  const refresh = useCallback(() => setVersion((n) => n + 1), []);
+  useEffect(() => {
+    if (status === 'unauthenticated') {
+      router.replace('/login?callbackUrl=/tickets');
+      return;
+    }
+    if (status !== 'authenticated') return;
+    let active = true,
+      timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      try {
+        const response = await apiFetch('/api/v1/user/tickets' + (printing ? '?print=' + printing : ''));
+        if (!response.ok) throw Error();
+        const payload = await response.json();
+        if (!active) return;
+        setData({ ...payload, printing });
+        setError('');
+        if (
+          !printing &&
+          payload.registrations.some((r: any) => r.until || r.status !== 'APPROVED' || r.queues.length)
+        )
+          timer = setTimeout(load, 20000);
+      } catch {
+        if (active) {
+          setData(null);
+          setError('Couldn’t refresh passes. Check your connection.');
+          timer = setTimeout(load, 10000);
+        }
+      }
+    }
+    load();
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [version, status, router, printing]);
+  return (
+    <EventFrame>
+      <div className="wrap wallet">
+        <div className="eyebrow">Karyakram</div>
+        <h1>My tickets</h1>
+        {printing && (
+          <div className="row">
+            <button className="outline" onClick={() => print('')}>
+              Back to tickets
+            </button>
+            <button className="primary" disabled={data?.printing !== printing} onClick={() => window.print()}>
+              Print with photo ID required
+            </button>
+          </div>
+        )}
+        {error ? (
+          <p role="alert">
+            {error} <button onClick={refresh}>Retry</button>
+          </p>
+        ) : data?.printing !== printing ? (
+          <p role="status">Fetching passes…</p>
+        ) : (
+          <>
+            {!printing && !!data.notices.length && (
+              <details>
+                <summary>Registration updates</summary>
+                {data.notices.map((n: any, i: number) => (
+                  <p key={i}>
+                    <strong>{n.registration.event.name}</strong> · {n.message}
+                  </p>
+                ))}
+              </details>
+            )}
+            {data.registrations.length === 0 && (
+              <p>
+                No current registrations.{' '}
+                <Link className="outline" href="/events">
+                  Explore events
+                </Link>
+              </p>
+            )}
+            {data.registrations
+              .filter((r: any) => !printing || r.id === printing)
+              .map((r: any) => (
+                <TicketCard key={r.id} r={r} refresh={refresh} print={print} />
+              ))}
+          </>
+        )}
+      </div>
+    </EventFrame>
   );
 }

@@ -1,3 +1,4 @@
+import { expireBookings, sendNotices } from '../registrations/jobs';
 import { refreshDiscovery } from '../discovery/refresh';
 import { sweep } from '../media/assets';
 import { processMedia } from '../media/process';
@@ -24,6 +25,8 @@ async function loop(task: () => Promise<void>, interval: number, once: boolean) 
 // An unavailable object store must never hold up registration confirmations.
 export async function runJobs(db: PrismaClient, once = false) {
   await Promise.all([
+    loop(() => expireBookings(db), 10000, once),
+    loop(() => sendNotices(db), 5000, once),
     loop(() => processJobs(db, 100), 2000, once),
     loop(() => processMedia(db), 2000, once),
     loop(() => refreshDiscovery(db), 15 * 60000, once),
