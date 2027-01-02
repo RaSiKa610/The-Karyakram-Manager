@@ -1,219 +1,313 @@
 'use client';
-
-import '@/components/events/detail.css';
+import Link from 'next/link';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useParams } from 'next/navigation';
+import { ArrowLeft, Camera, CheckCircle2, FileImage, ScanLine, Ticket, AlertCircle, X } from 'lucide-react';
 import { useLiveEvent } from '@/components/useLiveEvent';
 import { apiFetch } from '@/lib/api/client';
-import { useState, useEffect } from 'react';
-import { useParams } from 'next/navigation';
+import { rulesSchema } from '@/lib/registrations/rules';
+import type { LiveEvent } from '@/types/live';
+import Reader, { isPassCode, readImage } from './Reader';
+import styles from './checkin.module.css';
 
-import { rulesSchema, type Option } from '@/lib/registrations/rules';
-import Link from 'next/link';
-
-export default function StaffCheckInPortal() {
-  const [activities, setActivities] = useState<Option[]>([]);
+export default function CheckInPage() {
+  const { id } = useParams<{ id: string }>();
+  return <Gate key={id} id={id} />;
+}
+function Gate({ id }: { id: string }) {
+  const [live, setLive] = useState<LiveEvent>();
+  const [failure, setFailure] = useState('');
+  const [retry, reload] = useState(0);
+  const [zone, setZone] = useState('');
   const [activity, setActivity] = useState('');
   const [exit, setExit] = useState(false);
   const [identity, setIdentity] = useState(false);
-  const [canManage, setCanManage] = useState(false);
-  const { id } = useParams();
-  const [zones, setZones] = useState<any[]>([]);
-  const [selectedZone, setSelectedZone] = useState('');
-  const [ticketCode, setTicketCode] = useState('');
+  const [ticket, setTicket] = useState('');
+  const [mode, setMode] = useState<'ready' | 'camera' | 'image' | 'manual' | 'captured'>('ready');
   const [loading, setLoading] = useState(false);
-  const [status, setStatus] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const revision = useLiveEvent(String(id), canManage ? 'operations' : 'staff', zones.length > 0);
+  const [status, setStatus] = useState<{ success: boolean; text: string }>();
+  const file = useRef<HTMLInputElement>(null);
+  const sending = useRef(false);
+  const revision = useLiveEvent(id, live?.canManage ? 'operations' : 'staff', !!live?.zones.length);
+  const activities = rulesSchema
+    .parse(live?.event.bookingRules ?? {})
+    .options.filter((x) => x.kind === 'activity');
+  const change = useCallback((next: 'ready' | 'camera' | 'manual' | 'image', message?: string) => {
+    setMode(next);
+    setTicket('');
+    setIdentity(false);
+    setStatus(message ? { success: false, text: message } : undefined);
+  }, []);
+  const stop = useCallback((message?: string) => change('ready', message), [change]);
+  const capture = useCallback((code: string) => {
+    setIdentity(false);
+    setTicket(code);
+    setStatus(undefined);
+    setMode('captured');
+  }, []);
   useEffect(() => {
-    const fetchZones = async () => {
-      const res = await apiFetch(`/api/v1/admin/events/${id}/live`);
-      if (res.ok) {
-        const data = await res.json();
-        setCanManage(data.canManage);
-        setActivities(
-          rulesSchema.parse(data.event.bookingRules).options.filter((x) => x.kind === 'activity'),
-        );
-        setZones(data.zones);
-        setSelectedZone((prev) =>
-          data.zones.some((z: { id: string }) => z.id === prev) ? prev : (data.zones[0]?.id ?? ''),
-        );
-      } else if (res.status === 403 || res.status === 401) {
-        setZones([]);
-        setSelectedZone('');
+    const controller = new AbortController();
+    async function refresh() {
+      try {
+        const res = await apiFetch('/api/v1/admin/events/' + id + '/live', { signal: controller.signal });
+        if (!res.ok) throw Error();
+        const data: LiveEvent = await res.json();
+        if (controller.signal.aborted) return;
+        setLive(data);
+        setFailure('');
+        setZone((prev) => (data.zones.some((z) => z.id === prev) ? prev : (data.zones[0]?.id ?? '')));
+        if (!data.zones.length) stop();
+      } catch {
+        if (controller.signal.aborted) return;
+        setLive(undefined);
+        setZone('');
+        stop();
+        setFailure('Could not load the entrance. Check your connection and event access.');
       }
-    };
-    fetchZones();
-  }, [id, revision]);
+    }
+    void refresh();
+    return () => controller.abort();
+  }, [id, revision, retry, stop]);
 
-  const handleCheckIn = async (e: React.FormEvent) => {
+  async function chooseImage(photo: File) {
+    change('image');
+    if (photo.size > 10 * 1024 * 1024) return stop('Choose a QR image smaller than 10 MB.');
+    try {
+      const code = await readImage(photo);
+      if (!code) return stop('No QR found. Try a clear close-up of the ticket QR.');
+      if (!isPassCode(code)) return stop('Unrecognized QR. Choose a Karyakram ticket.');
+      capture(code);
+    } catch {
+      stop('Could not read the image. Try a PNG or JPEG, or paste the pass code.');
+    }
+  }
+
+  async function checkIn(e: React.FormEvent) {
     e.preventDefault();
-    if (!ticketCode || !selectedZone) return;
-
+    const ticketCode = ticket.trim();
+    if (!ticketCode || !zone || sending.current) return;
+    if (!isPassCode(ticketCode)) {
+      setStatus({ success: false, text: 'Use the complete Karyakram pass code from My tickets.' });
+      return;
+    }
+    sending.current = true;
     setLoading(true);
-    setStatus(null);
-
+    setStatus(undefined);
     try {
       const res = await apiFetch('/api/v1/admin/check-in', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ticketCode: ticketCode.trim(),
-          activity,
-          identity,
-          exit,
-          zoneId: selectedZone,
-          eventId: id,
-        }),
+        body: JSON.stringify({ ticketCode, activity, identity, exit, zoneId: zone, eventId: id }),
       });
-
       const data = await res.json();
-
-      if (!res.ok) throw new Error(data.error || 'Check-in failed');
-
-      setStatus({ type: 'success', text: (exit ? 'Checked out · ' : 'Checked in · ') + data.attendee });
-      setTicketCode('');
-      setIdentity(false);
-      setZones((prev) =>
-        prev.map((z) => (z.id === selectedZone ? { ...z, currentOccupancy: data.currentOccupancy } : z)),
+      if (!res.ok) {
+        setStatus({ success: false, text: data.error || 'Pass not accepted.' });
+        return;
+      }
+      change('ready');
+      setStatus({ success: true, text: (exit ? 'Checked out · ' : 'Checked in · ') + data.attendee });
+      setLive(
+        (prev) =>
+          prev && {
+            ...prev,
+            zones: prev.zones.map((z) =>
+              z.id === zone ? { ...z, currentOccupancy: data.currentOccupancy } : z,
+            ),
+          },
       );
-    } catch (err: any) {
-      setStatus({ type: 'error', text: err.message });
+    } catch {
+      setStatus({
+        success: false,
+        text: 'Could not confirm the result. Check your connection and retry the same pass.',
+      });
     } finally {
+      sending.current = false;
       setLoading(false);
     }
-  };
-
+  }
+  const manual = mode === 'manual';
+  const hasCode = mode === 'captured' || manual;
   return (
-    <div className="event-ops" style={{ maxWidth: '600px', margin: '0 auto' }}>
-      <header style={{ marginBottom: '2.5rem', textAlign: 'center' }}>
-        <Link
-          href={!canManage ? `/staff/events/${id}` : `/events/${id}/map`}
-          style={{
-            color: 'var(--text-secondary)',
-            textDecoration: 'none',
-            fontSize: '0.9rem',
-            marginBottom: '0.5rem',
-            display: 'block',
-          }}
-        >
-          ← Back to event
+    <div className={styles.gate}>
+      <header>
+        <Link href={live?.canManage ? '/events/manage/' + id : '/staff/events/' + id}>
+          <ArrowLeft />
+          {live?.event.name || 'Back to event'}
         </Link>
-        <h1 style={{ fontSize: '2.5rem', marginBottom: '0.5rem' }}>Event check-in</h1>
-        <p style={{ color: 'var(--text-secondary)' }}>Choose the gate and scan an attendee’s pass.</p>
+        <h1>Event check-in</h1>
+        <p>Scan a Karyakram ticket to record entry or exit.</p>
       </header>
-
-      <div className="glass-card" style={{ padding: '2.5rem' }}>
-        <form onSubmit={handleCheckIn} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-          {zones.length > 1 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-              <label style={{ fontWeight: 600, fontSize: '0.9rem' }}>Gate zone</label>
-              <select
-                aria-label="Gate zone"
-                value={selectedZone}
-                onChange={(e) => setSelectedZone(e.target.value)}
-                className="royal-input"
-                style={{
-                  padding: '0.8rem',
-                  borderRadius: '12px',
-                  background: 'var(--bg-top)',
-                  border: '1px solid var(--glass-border)',
-                  color: 'var(--text-primary)',
-                }}
-              >
-                <option value="">Select a zone...</option>
-                {zones.map((z) => (
-                  <option key={z.id} value={z.id}>
-                    {z.name} (Cap: {z.capacity - z.currentOccupancy} left)
-                  </option>
-                ))}
-              </select>
-            </div>
-          )}
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
-            <label>
-              Access point{' '}
-              <select value={activity} onChange={(e) => setActivity(e.target.value)}>
-                <option value="">Main entrance</option>
-                {activities.map((x) => (
-                  <option key={x.id} value={x.id}>
-                    {x.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label>
-              <input type="checkbox" checked={exit} onChange={(e) => setExit(e.target.checked)} /> Check out
-            </label>
-            <label>
-              <input type="checkbox" checked={identity} onChange={(e) => setIdentity(e.target.checked)} /> I
-              verified the attendee’s photo ID
-            </label>
-            <label htmlFor="ticketCode">Scan or paste pass code</label>
-            <div style={{ position: 'relative' }}>
-              <input
-                type="text"
-                value={ticketCode}
-                onChange={(e) => {
-                  setIdentity(false);
-                  setTicketCode(e.target.value);
-                }}
-                id="ticketCode"
-                placeholder="K1…"
-                autoFocus
-                style={{
-                  width: '100%',
-                  padding: '1.2rem',
-                  borderRadius: '12px',
-                  background: 'var(--bg-top)',
-                  border: '2px solid var(--clover-green)',
-                  color: 'var(--text-primary)',
-                  fontSize: '1.2rem',
-                  outline: 'none',
-                }}
-              />
-            </div>
-          </div>
-
-          <button
-            type="submit"
-            disabled={loading || !ticketCode.trim() || !selectedZone}
-            className="btn btn-primary"
-            style={{ padding: '1.2rem', fontSize: '1.1rem' }}
-          >
-            {loading ? 'Checking pass…' : exit ? 'Confirm exit' : 'Confirm entry'}
+      {failure ? (
+        <div role="alert">
+          {failure}
+          <button type="button" onClick={() => reload((v) => v + 1)}>
+            Retry
           </button>
+        </div>
+      ) : !live ? (
+        <p role="status">Loading entrance…</p>
+      ) : !live.zones.length ? (
+        <p role="alert">No entrance is assigned to you for this event.</p>
+      ) : (
+        <form onSubmit={checkIn}>
+          <fieldset disabled={loading || mode === 'image'}>
+            <div className={styles.options}>
+              {live.zones.length > 1 && (
+                <label>
+                  Gate
+                  <select
+                    value={zone}
+                    onChange={(e) => {
+                      setZone(e.target.value);
+                      setStatus(undefined);
+                    }}
+                  >
+                    {live.zones.map((z) => (
+                      <option key={z.id} value={z.id}>
+                        {z.name} · {z.capacity - z.currentOccupancy} left
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <label>
+                Access point
+                <select
+                  value={activity}
+                  onChange={(e) => {
+                    setActivity(e.target.value);
+                    setStatus(undefined);
+                  }}
+                >
+                  <option value="">Main entrance</option>
+                  {activities.map((x) => (
+                    <option key={x.id} value={x.id}>
+                      {x.label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <div role="group" aria-label="Direction" className={styles.direction}>
+                <button
+                  type="button"
+                  aria-pressed={!exit}
+                  onClick={() => {
+                    setExit(false);
+                    setStatus(undefined);
+                  }}
+                >
+                  Check in
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={exit}
+                  onClick={() => {
+                    setExit(true);
+                    setStatus(undefined);
+                  }}
+                >
+                  Check out
+                </button>
+              </div>
+            </div>
+            {status && (
+              <p
+                className={styles.notice}
+                data-success={status.success}
+                role={status.success ? 'status' : 'alert'}
+              >
+                {status.success ? <CheckCircle2 /> : <AlertCircle />}
+                {status.text}
+              </p>
+            )}
+            {mode === 'camera' ? (
+              <Reader capture={capture} stop={stop} />
+            ) : mode === 'image' ? (
+              <p role="status">Reading ticket image…</p>
+            ) : hasCode ? (
+              <div className={styles.review}>
+                {manual ? (
+                  <label>
+                    Pass code
+                    <input
+                      type="text"
+                      value={ticket}
+                      onChange={(e) => {
+                        setIdentity(false);
+                        setStatus(undefined);
+                        setTicket(e.target.value);
+                      }}
+                      id="ticketCode"
+                      placeholder="Paste the K1… code"
+                      autoComplete="off"
+                      spellCheck={false}
+                      autoCapitalize="off"
+                      autoFocus
+                    />
+                  </label>
+                ) : (
+                  <div className={styles.result} role="status">
+                    <Ticket />
+                    <div>
+                      <strong>QR captured</strong>
+                      <p>Confirm to verify this pass for {live.event.name}.</p>
+                    </div>
+                  </div>
+                )}
+                <label className={styles.identity}>
+                  <input type="checkbox" checked={identity} onChange={(e) => setIdentity(e.target.checked)} />{' '}
+                  I verified the attendee’s photo ID
+                </label>
+                <button
+                  type="submit"
+                  className={styles.primary}
+                  disabled={loading || !ticket.trim() || !zone}
+                >
+                  {loading ? 'Checking pass…' : exit ? 'Confirm exit' : 'Confirm entry'}
+                </button>
+                <button type="button" onClick={() => stop()}>
+                  <X />
+                  {manual ? 'Cancel' : 'Discard scan'}
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className={styles.prompt}>
+                  <ScanLine aria-hidden="true" />
+                  <h2>{status?.success ? 'Ready for the next ticket' : 'Scan a ticket'}</h2>
+                  <p>Camera images stay on this device.</p>
+                  <button className={styles.primary} type="button" onClick={() => change('camera')}>
+                    <Camera />
+                    {status?.success ? 'Scan next ticket' : 'Start camera'}
+                  </button>
+                </div>
+                <div className={styles.alternatives}>
+                  <input
+                    hidden
+                    ref={file}
+                    type="file"
+                    accept="image/png,image/jpeg,image/webp"
+                    aria-label="QR image"
+                    onChange={(e) => {
+                      const photo = e.target.files?.[0];
+                      e.target.value = '';
+                      if (photo) void chooseImage(photo);
+                    }}
+                  />
+                  <button type="button" onClick={() => file.current?.click()}>
+                    <FileImage />
+                    Choose QR image
+                  </button>
+                  <button type="button" onClick={() => change('manual')}>
+                    <Ticket />
+                    Enter pass code
+                  </button>
+                </div>
+              </>
+            )}
+          </fieldset>
         </form>
-
-        {status && (
-          <div
-            style={{
-              marginTop: '2rem',
-              padding: '1.5rem',
-              borderRadius: '12px',
-              textAlign: 'center',
-              background: status.type === 'success' ? 'rgba(94, 181, 87, 0.15)' : 'rgba(192, 85, 106, 0.15)',
-              border: `1px solid ${status.type === 'success' ? 'rgba(94, 181, 87, 0.4)' : 'rgba(192, 85, 106, 0.4)'}`,
-            }}
-          >
-            <span role="status">{status.type === 'success' ? 'Verified' : 'Check pass'}</span>
-            <p
-              style={{
-                fontWeight: 600,
-                color: status.type === 'success' ? '#153d32' : '#841026',
-                margin: 0,
-              }}
-            >
-              {status.text}
-            </p>
-          </div>
-        )}
-      </div>
-
-      <div style={{ marginTop: '2rem', textAlign: 'center' }}>
-        <p style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
-          Use a QR reader or paste the code from My tickets.
-        </p>
-      </div>
+      )}
     </div>
   );
 }

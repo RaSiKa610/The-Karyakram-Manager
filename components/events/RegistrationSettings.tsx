@@ -1,5 +1,6 @@
 'use client';
-import { useState } from 'react';
+import { useRouter } from 'next/navigation';
+import { useState, useCallback } from 'react';
 import { apiFetch } from '@/lib/api/client';
 import { transact } from './Booking';
 import { rulesSchema, selection, type Rules, type Option } from '@/lib/registrations/rules';
@@ -7,7 +8,8 @@ import { venueInstant } from '@/lib/time';
 import { formatInTimeZone } from 'date-fns-tz';
 import styles from './settings.module.css';
 
-export default function RegistrationSettings({ id }: { id: string }) {
+export default function RegistrationSettings({ id, expanded = false }: { id: string; expanded?: boolean }) {
+  const router = useRouter();
   const [event, setEvent] = useState<any>();
   const [rules, setRules] = useState<Rules>(rulesSchema.parse({}));
   const [busy, wait] = useState(false);
@@ -34,6 +36,7 @@ export default function RegistrationSettings({ id }: { id: string }) {
     try {
       await transact(id, { action, registrationId, rules: action === 'configure' ? rules : undefined });
       await load();
+      router.refresh();
       notify('Changes saved.');
     } catch (e) {
       notify((e as Error).message);
@@ -41,6 +44,12 @@ export default function RegistrationSettings({ id }: { id: string }) {
       wait(false);
     }
   }
+  const setOpen = useCallback(
+    (node: HTMLDetailsElement | null) => {
+      if (node && expanded) node.open = true;
+    },
+    [expanded],
+  );
   function option(index: number, patch: Partial<Option>) {
     setRules({ ...rules, options: rules.options.map((x, i) => (i === index ? { ...x, ...patch } : x)) });
   }
@@ -71,6 +80,7 @@ export default function RegistrationSettings({ id }: { id: string }) {
   }
   return (
     <details
+      ref={setOpen}
       className={styles.panel}
       onToggle={(e) => {
         if (e.currentTarget.open) load();

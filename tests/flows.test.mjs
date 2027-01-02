@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { PrismaClient } from '@prisma/client';
 import sharp from 'sharp';
+import QRCode from 'qrcode';
+import jsQR from 'jsqr';
 
 const origin = 'http://127.0.0.1:3188';
 const password = process.env.LOCAL_DEMO_PASSWORD;
@@ -126,6 +128,17 @@ test('local event lifecycle', async (t) => {
   };
   const event = await create(host, input);
   const eventId = event.id;
+  await t.test('organizer dashboard scopes navigation and analytics to managed events', async () => {
+    for (const path of ['/dashboard', '/events/manage', '/dashboard/analytics']) {
+      const res = await host.get(path);
+      assert.equal(res.status, 200);
+      assert.ok((await res.text()).includes(event.name));
+      assert.ok(!(await (await guest.get(path)).text()).includes(event.name));
+    }
+    const overview = await host.get('/events/manage/' + eventId);
+    assert.equal(overview.status, 200);
+    assert.match(await overview.text(), /Event navigation/);
+  });
   await t.test('discovery keeps saved collections private and validates organizer details', async () => {
     const selection = { id: eventId, collections: ['My weekend'], remind: true };
     assert.equal((await fetch(origin + '/api/saved', { method: 'POST' })).status, 401);
@@ -195,6 +208,10 @@ test('local event lifecycle', async (t) => {
       assert.equal((await respond()).status, 409);
       assert.equal((await member.post(events, body)).status, 403);
       const draft = await (await prepare()).json();
+      const scope = '/dashboard?org=' + org.id;
+      assert.ok((await (await owner.get(scope)).text()).includes('#draft-' + draft.event.id));
+      assert.ok(!(await (await admin.get('/dashboard')).text()).includes(draft.event.id));
+      assert.ok(!(await (await host.get(scope)).text()).includes(draft.event.id));
       const publish = { action: 'publish', eventId: draft.event.id };
       assert.equal((await member.post('/api/organizer', publish)).status, 403);
       assert.equal((await owner.post('/api/organizer', publish)).status, 200);
@@ -206,6 +223,9 @@ test('local event lifecycle', async (t) => {
       const submit = () => send(member, '/admin/events', body, createKey);
       const shared = (await (await submit()).json()).data.event;
       const path = events + '/' + shared.id + '/live';
+      const dashboard = await (await member.get(scope)).text();
+      assert.ok(dashboard.includes(shared.id));
+      assert.ok(!dashboard.includes(eventId));
       assert.equal((await member.get(path)).status, 200);
       assert.equal((await member.get(events + '/' + eventId + '/live')).status, 403);
       assert.equal(
@@ -215,6 +235,7 @@ test('local event lifecycle', async (t) => {
       );
       assert.equal((await revoke()).status, 200);
       assert.equal((await member.get(path)).status, 403);
+      assert.ok(!(await (await member.get(scope)).text()).includes(shared.id));
       assert.equal((await owner.get(path)).status, 200);
       const publicEvent = (await (await member.get('/api/events/' + shared.id)).json()).event;
       assert.equal(publicEvent.canManage, false);
@@ -544,7 +565,16 @@ test('local event lifecycle', async (t) => {
   await t.test('zone permissions, repeated scans, full zones and totals', async () => {
     const wallet = await (await guest.get('/api/user/tickets')).json();
     const ticketCode = wallet.registrations.find((r) => r.eventId === eventId).qrCodeUrl;
-    const pass = { eventId, zoneId, ticketCode };
+    // Match My tickets' output and exercise the scanner decoder before submitting at the gate.
+    const png = await QRCode.toBuffer(ticketCode, { width: 340, margin: 3 });
+    const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const decoded = jsQR(new Uint8ClampedArray(data), info.width, info.height, {
+      inversionAttempts: 'dontInvert',
+    });
+    assert.equal(decoded?.data, ticketCode);
+    const pass = { eventId, zoneId, ticketCode: decoded.data };
+    assert.equal((await host.post(scan, { ...pass, ticketCode: 'unrelated QR' })).status, 404);
+    assert.equal(await db.checkIn.count({ where: { eventId } }), 0);
     assert.equal((await guest.post(scan, pass)).status, 403);
     assert.equal((await staff.post(scan, pass)).status, 403);
     // Advance this fixture to an active shift for the concurrent scan.

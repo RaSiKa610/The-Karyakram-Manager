@@ -11,6 +11,7 @@ import styles from './StaffManagement.module.css';
 export default function StaffManagementPage() {
   const { id: eventId } = useParams();
   const [assignments, setAssignments] = useState<any[]>([]);
+  const [name, setName] = useState('');
   const [zones, setZones] = useState<LiveEvent['zones']>([]);
   const [zoneTime, setZoneTime] = useState('UTC');
   const [loading, setLoading] = useState(true);
@@ -47,6 +48,7 @@ export default function StaffManagementPage() {
 
         if (cancelled) return;
         setAssignments(assignData.assignments || []);
+        setName(liveData.event.name);
         setZones(liveData.zones);
         setZoneTime(liveData.event.timeZone);
       } catch (err) {
@@ -139,10 +141,10 @@ export default function StaffManagementPage() {
     <div className={styles.container}>
       <header className={styles.header}>
         <Link href={`/events/manage/${eventId}`} className={styles.backLink}>
-          ← Back to Management
+          ← {name || 'Back to event'}
         </Link>
-        <h1 className={styles.title}>Staff Orchestration</h1>
-        <p className={styles.subtitle}>Invite, verify commitment, and deploy royal staff members.</p>
+        <h1 className={styles.title}>Staff &amp; shifts</h1>
+        <p className={styles.subtitle}>Invite staff and assign shifts.</p>
       </header>
 
       {/* Invitation Section */}

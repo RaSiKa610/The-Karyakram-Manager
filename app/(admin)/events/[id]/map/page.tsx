@@ -95,7 +95,7 @@ export default function EventMapDashboard() {
       >
         <div>
           <Link
-            href="/dashboard"
+            href={`/events/manage/${id}`}
             style={{
               color: 'var(--text-secondary)',
               textDecoration: 'none',
@@ -104,7 +104,7 @@ export default function EventMapDashboard() {
               display: 'block',
             }}
           >
-            ← Back to dashboard
+            ← Back to event
           </Link>
           <h1 style={{ fontSize: '2.2rem', marginBottom: '0.25rem' }}>Live attendance · {eventData.name}</h1>
           <p style={{ color: 'var(--text-secondary)' }}>
@@ -165,6 +165,7 @@ export default function EventMapDashboard() {
               Send an announcement
             </h3>
             <form
+              id="announcement"
               onSubmit={handleBroadcast}
               style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}
             >

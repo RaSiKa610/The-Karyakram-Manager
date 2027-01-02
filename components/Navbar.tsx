@@ -14,7 +14,10 @@ function listenTheme(callback: () => void) {
 
 export default function Navbar() {
   const pathname = usePathname();
-  return /^\/events\/[^/]+\/?$/.test(pathname) ||
+  return /^\/(dashboard|staff)(\/|$)/.test(pathname) ||
+    /^\/events\/(manage|new)(\/|$)/.test(pathname) ||
+    /^\/events\/[^/]+\/map\/?$/.test(pathname) ||
+    /^\/events\/[^/]+\/?$/.test(pathname) ||
     pathname === '/tickets' ||
     pathname === '/tickets/history' ||
     ['/', '/events', '/login', '/register', '/forgot-password', '/organizer'].includes(pathname) ? null : (

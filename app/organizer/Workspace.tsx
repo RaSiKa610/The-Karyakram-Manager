@@ -210,7 +210,7 @@ export default function Workspace({
         <>
           <div className="kf-separator">private drafts</div>
           {drafts.map((d) => (
-            <div key={d.id} className="kf-opt">
+            <div key={d.id} id={'draft-' + d.id} className="kf-opt">
               <b>
                 {d.name} · {d.workspace}
               </b>
