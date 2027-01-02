@@ -596,7 +596,7 @@ test('local event lifecycle', async (t) => {
   });
   await t.test(
     'transactional replay covers registration, creation, and admission across concurrent calls',
-    async () => {
+    async (replayTest) => {
       const key = randomUUID(),
         createPath = '/admin/events';
       const payload = { ...input, zones: undefined, name: 'Replay ' + key };
@@ -647,6 +647,36 @@ test('local event lifecycle', async (t) => {
       assert.equal((await attendance()).checkedIn, 1);
       assert.equal((await db.event.findUniqueOrThrow({ where: { id } })).currentAttendance, 1);
       assert.equal((await send(staff, path, {}, key)).status, 201);
+      await replayTest.test(
+        'expired passes leave the wallet and retain personal attendance after checkout',
+        async () => {
+          const tickets = '/api/v1/user/tickets';
+          const history = async (actor) => await (await actor.get('/tickets/history')).text();
+          assert.ok(!(await history(buyer)).includes(payload.name));
+          await db.event.update({
+            where: { id },
+            data: { startTime: new Date(Date.now() - 7200000), endTime: new Date(Date.now() - 1) },
+          });
+          const archived = await (
+            await buyer.get(tickets + '?print=' + original.data.registration.id)
+          ).json();
+          assert.ok(!JSON.stringify(archived.data).includes(payload.name));
+          const attended = await history(buyer);
+          assert.ok(attended.includes(payload.name) && attended.includes('Attended'));
+          assert.ok(!attended.includes(entry.ticketCode));
+          const missed = await history(staff);
+          assert.ok(missed.includes(payload.name) && missed.includes('No check-in recorded'));
+          assert.ok(!(await history(guest)).includes(payload.name));
+          await db.event.update({
+            where: { id },
+            data: { status: 'COMPLETED', endTime: new Date(Date.now() + 3600000) },
+          });
+          assert.ok((await history(buyer)).includes(payload.name));
+          assert.ok(!(await (await buyer.get(tickets)).text()).includes(payload.name));
+          await db.event.update({ where: { id }, data: { status: 'CANCELLED' } });
+          assert.ok(!(await history(buyer)).includes(payload.name));
+        },
+      );
     },
   );
   await t.test(

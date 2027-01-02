@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import Image from 'next/image';
 import QRCode from 'qrcode';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, History } from 'lucide-react';
 import { EventFrame, Booking, transact } from '@/components/events/Booking';
 import { eventDate, eventTime } from '@/lib/time';
 import { rulesSchema, money, selection } from '@/lib/registrations/rules';
@@ -243,13 +243,29 @@ export default function TicketsPage() {
         if (!response.ok) throw Error();
         const payload = await response.json();
         if (!active) return;
+        if (
+          printing &&
+          !payload.registrations.some(
+            (r: { id: string; qrCodeUrl?: string }) => r.id === printing && r.qrCodeUrl,
+          )
+        ) {
+          print('');
+          return;
+        }
         setData({ ...payload, printing });
         setError('');
-        if (
+        const poll =
           !printing &&
-          payload.registrations.some((r: any) => r.until || r.status !== 'APPROVED' || r.queues.length)
-        )
-          timer = setTimeout(load, 20000);
+          payload.registrations.some((r: any) => r.until || r.status !== 'APPROVED' || r.queues.length);
+        // Static passes also leave the wallet when their event ends.
+        if (payload.expiresIn !== null) {
+          const untilExpiry = Math.max(250, payload.expiresIn);
+          const delay = Math.min(poll ? 20000 : 2147483647, untilExpiry);
+          timer = setTimeout(() => {
+            if (delay === untilExpiry) setData(null);
+            void load();
+          }, delay);
+        }
       } catch {
         if (active) {
           setData(null);
@@ -258,17 +274,29 @@ export default function TicketsPage() {
         }
       }
     }
+    function visible() {
+      if (!document.hidden) refresh();
+    }
+    document.addEventListener('visibilitychange', visible);
     load();
     return () => {
+      document.removeEventListener('visibilitychange', visible);
       active = false;
       clearTimeout(timer);
     };
-  }, [version, status, router, printing]);
+  }, [version, status, router, printing, refresh]);
   return (
     <EventFrame>
       <div className="wrap wallet">
         <div className="eyebrow">Karyakram</div>
-        <h1>My tickets</h1>
+        <div className="row">
+          <h1>My tickets</h1>
+          {!printing && (
+            <Link prefetch={false} className="outline" href="/tickets/history">
+              <History /> Event history
+            </Link>
+          )}
+        </div>
         {printing && (
           <div className="row">
             <button className="outline" onClick={() => print('')}>
@@ -299,7 +327,7 @@ export default function TicketsPage() {
             )}
             {data.registrations.length === 0 && (
               <p>
-                No current registrations.{' '}
+                No current registrations. Ended events are in your event history.{' '}
                 <Link className="outline" href="/events">
                   Explore events
                 </Link>

@@ -1,3 +1,4 @@
+import { currentEvents } from '@/lib/registrations/visibility';
 import { cursorParams, slicePage } from '@/lib/api/pages';
 import { api, sessionFor, versioned, fail, page } from '@/lib/api/http';
 import { audience } from '@/lib/organizations/policy';
@@ -21,7 +22,7 @@ async function handleGET(req: Request) {
     const confirmations = await prisma.registration.findMany({
       where: {
         userId,
-        event: { status: { notIn: ['CANCELLED', 'DRAFT'] } },
+        event: currentEvents(new Date()),
         status: 'APPROVED',
         confirmationReadyAt: { not: null },
       },

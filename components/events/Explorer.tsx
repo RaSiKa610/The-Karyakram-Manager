@@ -909,6 +909,7 @@ export default function Explorer({ initialPage, viewer, library }: Props) {
                 <>
                   <h3>{viewer.name}</h3>
                   <a href={tickets}>My tickets</a>
+                  <Link href="/tickets/history">Event history</Link>
                   <Link href="/alerts">Alerts</Link>
                   <a href={workspace}>Organizer workspace</a>
                 </>

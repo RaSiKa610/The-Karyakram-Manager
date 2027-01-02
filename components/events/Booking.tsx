@@ -131,6 +131,14 @@ export function Booking({
       setBusy(false);
     }
   }
+  if (event.status === 'COMPLETED' || Date.parse(event.endTime) <= now)
+    return event.bookingStatus === 'APPROVED' ? (
+      <Link className="primary" href="/tickets/history">
+        View event history <ArrowRight />
+      </Link>
+    ) : (
+      <p>Event ended</p>
+    );
   if (event.bookingStatus && !submit)
     return (
       <>

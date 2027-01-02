@@ -16,6 +16,7 @@ export default function Navbar() {
   const pathname = usePathname();
   return /^\/events\/[^/]+\/?$/.test(pathname) ||
     pathname === '/tickets' ||
+    pathname === '/tickets/history' ||
     ['/', '/events', '/login', '/register', '/forgot-password', '/organizer'].includes(pathname) ? null : (
     <WorkspaceNavbar />
   );

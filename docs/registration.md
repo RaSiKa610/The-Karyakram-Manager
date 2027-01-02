@@ -17,7 +17,7 @@ All mutations below use authenticated POST with an Idempotency-Key. Follow the [
 | GET /events/{id} | Public options and schedules, plus the signed-in viewer's status |
 | POST /events/{id}/book | Use the actions below. Empty input books an ordinary free event |
 | GET /admin/events/{id}/registration | Organizer settings, active count and up to 50 pending leaders in chronological order |
-| GET /user/tickets | Current viewer's registrations, signed codes and ten latest notices. Use the print query with a registration ID for a paper pass |
+| GET /user/tickets | Current viewer's active registrations, signed codes and up to ten recent updates for current events. Use the print query with a registration ID for a paper pass |
 | POST /admin/check-in | Submit eventId, zoneId and ticketCode. Optional activity ID, exit and identity flags select an activity, check out or attest to a manual photo ID check |
 
 - Send `book` with picks, assigned zone, optional waitlist consent (wait), separate free auto-confirmation consent (auto), and acknowledgement of optional conflicts (acknowledge). Server-side schedule checks reject mandatory overlap even with acknowledgement. Recorded activities are excluded.
@@ -32,6 +32,10 @@ A conditional event update claims a simple free place. The partial unique index 
 Run the jobs worker alongside the web process. It checks for expired reservations every ten seconds and retries queued email independently. Detailed forms and simulated payments hold seats for ten minutes. Team holds last fifteen minutes. Offers shorten to three minutes in the last hour. Closing time caps all holds. Free promotions require opt-in and completed required information. Otherwise the attendee receives an offer. The event queue considers whole teams in order, with up to three bypasses when the remaining event seats do not fit. Options have separate capacity checks. Optional activity offers reserve a place while outstanding.
 
 Each QR uses an opaque ID and Ed25519 signature. Paid or restricted digital passes expire after 30 seconds. The ticket page refreshes them every 20 seconds. Printed passes require manual ID review. Gate staff need an active assignment for that event and zone, or management access. Online verification checks current permissions, ticket state, time, zone occupancy and previous visits. Staff can use a keyboard-style reader or paste a code. No offline admission, built-in camera scanner or automatic identity matching is provided. A live code can still be shared before first use.
+
+## Event history
+
+My tickets and the profile menu link to the signed-in user's event history at `/tickets/history`. Once the event ends or is marked completed, a confirmed booking appears only in history. A successful entrance scan records attendance even after checkout. Missing scans are labelled “No check-in recorded” because a missed scan cannot prove absence. Cancelled registrations, rejected applications, holds and waitlists are excluded. History contains no scannable or printable passes.
 
 ## Checks
 
